@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { ensureDir, fileExists, resolveWorkspacePath } from '@armali/workspace';
@@ -7,16 +8,29 @@ import {
   CatalogSchema,
   CreateAxisInputSchema,
   CreateProgramInputSchema,
+  CreateProjectInputSchema,
   DeleteAxisInputSchema,
   DeleteProgramInputSchema,
+  DeleteProjectInputSchema,
+  InitialRisksFileSchema,
+  MigrateProjectInputSchema,
+  OpenProjectInExplorerInputSchema,
+  PROJECT_AGENT_DIR,
+  PROJECT_DOCS_DIR,
   PROJECT_FILE_NAME,
   ProjectSchema,
+  RISKS_FILE_NAME,
   UpdateAxisInputSchema,
   UpdateProgramInputSchema,
+  UpdateProjectInputSchema,
   createEmptyCatalog,
+  formatCanonicalProjectId,
+  formatProjectFolderName,
   type AxisProjectSummary,
   type Catalog,
   type CatalogSnapshot,
+  type ProjectMetadata,
+  type ProjectMutationResult,
 } from '../../shared/proyectos.js';
 
 const RETRYABLE_FS_CODES = new Set(['EBUSY', 'EPERM', 'EACCES']);
@@ -62,6 +76,35 @@ function getAxisDir(projectsDir: string, programId: string, axisId: string): str
   return resolveWorkspacePath(projectsDir, programId, axisId);
 }
 
+function getProjectDir(
+  projectsDir: string,
+  programId: string,
+  axisId: string,
+  folderName: string,
+): string {
+  return resolveWorkspacePath(projectsDir, programId, axisId, folderName);
+}
+
+function buildProjectSummary(
+  programId: string,
+  axisId: string,
+  folderName: string,
+  metadata: ProjectMetadata,
+): AxisProjectSummary {
+  return {
+    folderName,
+    numericId: metadata.numericId,
+    canonicalId: formatCanonicalProjectId(programId, axisId, metadata.numericId),
+    programId,
+    axisId,
+    name: metadata.name,
+    status: metadata.status,
+    createdAt: metadata.createdAt,
+    updatedAt: metadata.updatedAt,
+    relativePath: `${programId}/${axisId}/${folderName}`,
+  };
+}
+
 export async function ensureCatalogFile(projectsDir: string): Promise<void> {
   await ensureDir(projectsDir);
   const catalogPath = getCatalogPath(projectsDir);
@@ -83,21 +126,29 @@ export async function writeCatalog(projectsDir: string, catalog: Catalog): Promi
   await writeYamlFile(catalogPath, catalog, CatalogSchema);
 }
 
-function parseProjectFolderFallback(folderName: string): AxisProjectSummary {
+function parseProjectFolderFallback(
+  programId: string,
+  axisId: string,
+  folderName: string,
+  metadataError?: string,
+): AxisProjectSummary {
   const match = /^(\d{6})\s+(.+)$/.exec(folderName);
   const digits = match?.[1];
   const label = match?.[2];
-  if (digits && label) {
-    return {
-      folderName,
-      numericId: Number.parseInt(digits, 10),
-      name: label.trim(),
-    };
-  }
+  const numericId = digits ? Number.parseInt(digits, 10) : null;
   return {
     folderName,
-    numericId: null,
-    name: folderName,
+    numericId,
+    canonicalId: numericId != null ? formatCanonicalProjectId(programId, axisId, numericId) : null,
+    programId,
+    axisId,
+    name: label ? label.trim() : folderName,
+    status: 'planeando',
+    createdAt: null,
+    updatedAt: null,
+    relativePath: `${programId}/${axisId}/${folderName}`,
+    hasMetadataError: true,
+    metadataError: metadataError ?? 'Falta el archivo project.yaml.',
   };
 }
 
@@ -122,17 +173,15 @@ export async function listAxisProjects(
     if (await fileExists(projectYamlPath)) {
       try {
         const metadata = await readYamlFile(projectYamlPath, ProjectSchema);
-        summaries.push({
-          folderName: dirEntry.name,
-          numericId: metadata.numericId,
-          name: metadata.name,
-        });
+        summaries.push(buildProjectSummary(programId, axisId, dirEntry.name, metadata));
         continue;
-      } catch {
-        // Fallback to folder name if project.yaml is malformed or manually edited.
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        summaries.push(parseProjectFolderFallback(programId, axisId, dirEntry.name, message));
+        continue;
       }
     }
-    summaries.push(parseProjectFolderFallback(dirEntry.name));
+    summaries.push(parseProjectFolderFallback(programId, axisId, dirEntry.name));
   }
 
   return summaries;
@@ -466,4 +515,261 @@ export async function deleteAxis(projectsDir: string, rawInput: unknown): Promis
   }
 
   return getCatalogSnapshot(projectsDir);
+}
+
+// --- Project Lifecycle Operations ---
+
+export async function createProject(
+  projectsDir: string,
+  rawInput: unknown,
+): Promise<ProjectMutationResult> {
+  const input = CreateProjectInputSchema.parse(rawInput);
+  await ensureDir(projectsDir);
+  const catalog = await readCatalog(projectsDir);
+
+  const program = catalog.programs.find((p) => p.id === input.programId);
+  if (!program) {
+    throw new Error(`El programa "${input.programId}" no existe.`);
+  }
+
+  const axis = catalog.axes.find((a) => a.id === input.axisId && a.programId === input.programId);
+  if (!axis) {
+    throw new Error(`El eje "${input.axisId}" no pertenece al programa "${input.programId}".`);
+  }
+
+  const numericId = catalog.lastProjectId + 1;
+  const folderName = formatProjectFolderName(numericId, input.name);
+  const projectDir = getProjectDir(projectsDir, input.programId, input.axisId, folderName);
+
+  if (await fileExists(projectDir)) {
+    throw new Error(
+      `Ya existe una carpeta en disco para "${input.programId}/${input.axisId}/${folderName}".`,
+    );
+  }
+
+  const now = new Date().toISOString();
+  const metadata: ProjectMetadata = ProjectSchema.parse({
+    version: 1,
+    numericId,
+    name: input.name,
+    status: input.status,
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  const nextCatalog: Catalog = CatalogSchema.parse({
+    ...catalog,
+    lastProjectId: numericId,
+  });
+
+  await ensureDir(projectDir);
+  try {
+    await Promise.all([
+      ensureDir(resolveWorkspacePath(projectDir, PROJECT_DOCS_DIR)),
+      ensureDir(resolveWorkspacePath(projectDir, PROJECT_AGENT_DIR)),
+      writeYamlFile(
+        resolveWorkspacePath(projectDir, PROJECT_FILE_NAME),
+        metadata,
+        ProjectSchema,
+      ),
+      writeYamlFile(
+        resolveWorkspacePath(projectDir, RISKS_FILE_NAME),
+        { version: 1, risks: [] },
+        InitialRisksFileSchema,
+      ),
+    ]);
+    await writeCatalog(projectsDir, nextCatalog);
+  } catch (error) {
+    await removePathWithRetry(projectDir).catch(() => undefined);
+    throw error;
+  }
+
+  const snapshot = await getCatalogSnapshot(projectsDir);
+  const project = buildProjectSummary(input.programId, input.axisId, folderName, metadata);
+  return { snapshot, project };
+}
+
+export async function updateProject(
+  projectsDir: string,
+  rawInput: unknown,
+): Promise<ProjectMutationResult> {
+  const input = UpdateProjectInputSchema.parse(rawInput);
+  const catalog = await readCatalog(projectsDir);
+
+  const axis = catalog.axes.find((a) => a.id === input.axisId && a.programId === input.programId);
+  if (!axis) {
+    throw new Error(`El eje "${input.programId}/${input.axisId}" no existe.`);
+  }
+
+  const currentDir = getProjectDir(projectsDir, input.programId, input.axisId, input.folderName);
+  if (!(await fileExists(currentDir))) {
+    throw new Error(
+      `No se encontró la carpeta del proyecto "${input.programId}/${input.axisId}/${input.folderName}".`,
+    );
+  }
+
+  const currentYamlPath = resolveWorkspacePath(currentDir, PROJECT_FILE_NAME);
+  if (!(await fileExists(currentYamlPath))) {
+    throw new Error(`Falta el archivo "${PROJECT_FILE_NAME}" en el proyecto "${input.folderName}".`);
+  }
+
+  const existing = await readYamlFile(currentYamlPath, ProjectSchema);
+  const now = new Date().toISOString();
+  const updated: ProjectMetadata = ProjectSchema.parse({
+    ...existing,
+    name: input.name,
+    status: input.status,
+    updatedAt: now,
+  });
+
+  const nextFolderName = formatProjectFolderName(existing.numericId, input.name);
+  const nextDir = getProjectDir(projectsDir, input.programId, input.axisId, nextFolderName);
+
+  if (nextFolderName !== input.folderName) {
+    const isCaseOnlyRename = nextFolderName.toLowerCase() === input.folderName.toLowerCase();
+    if (!isCaseOnlyRename && (await fileExists(nextDir))) {
+      throw new Error(
+        `Ya existe una carpeta llamada "${nextFolderName}" en "${input.programId}/${input.axisId}".`,
+      );
+    }
+
+    await renamePathWithRetry(currentDir, nextDir);
+    try {
+      await writeYamlFile(
+        resolveWorkspacePath(nextDir, PROJECT_FILE_NAME),
+        updated,
+        ProjectSchema,
+      );
+    } catch (error) {
+      await renamePathWithRetry(nextDir, currentDir).catch(() => undefined);
+      throw error;
+    }
+  } else {
+    await writeYamlFile(currentYamlPath, updated, ProjectSchema);
+  }
+
+  const snapshot = await getCatalogSnapshot(projectsDir);
+  const project = buildProjectSummary(input.programId, input.axisId, nextFolderName, updated);
+  return { snapshot, project };
+}
+
+export async function migrateProject(
+  projectsDir: string,
+  rawInput: unknown,
+): Promise<ProjectMutationResult> {
+  const input = MigrateProjectInputSchema.parse(rawInput);
+  const catalog = await readCatalog(projectsDir);
+
+  const sourceAxis = catalog.axes.find(
+    (a) => a.id === input.axisId && a.programId === input.programId,
+  );
+  if (!sourceAxis) {
+    throw new Error(`El eje origen "${input.programId}/${input.axisId}" no existe.`);
+  }
+
+  const targetAxis = catalog.axes.find((a) => a.id === input.targetAxisId);
+  if (!targetAxis) {
+    throw new Error(`El eje destino "${input.targetAxisId}" no existe.`);
+  }
+
+  if (targetAxis.id === sourceAxis.id && targetAxis.programId === sourceAxis.programId) {
+    throw new Error('El proyecto ya pertenece al eje seleccionado.');
+  }
+
+  const sourceDir = getProjectDir(projectsDir, sourceAxis.programId, sourceAxis.id, input.folderName);
+  if (!(await fileExists(sourceDir))) {
+    throw new Error(
+      `No se encontró la carpeta del proyecto "${sourceAxis.programId}/${sourceAxis.id}/${input.folderName}".`,
+    );
+  }
+
+  const targetAxisDir = getAxisDir(projectsDir, targetAxis.programId, targetAxis.id);
+  await ensureDir(targetAxisDir);
+
+  const destDir = getProjectDir(projectsDir, targetAxis.programId, targetAxis.id, input.folderName);
+  if (await fileExists(destDir)) {
+    throw new Error(
+      `Ya existe una carpeta "${input.folderName}" en "${targetAxis.programId}/${targetAxis.id}".`,
+    );
+  }
+
+  await renamePathWithRetry(sourceDir, destDir);
+
+  const destYamlPath = resolveWorkspacePath(destDir, PROJECT_FILE_NAME);
+  let project: AxisProjectSummary;
+  if (await fileExists(destYamlPath)) {
+    try {
+      const existing = await readYamlFile(destYamlPath, ProjectSchema);
+      const updated = ProjectSchema.parse({
+        ...existing,
+        updatedAt: new Date().toISOString(),
+      });
+      await writeYamlFile(destYamlPath, updated, ProjectSchema);
+      project = buildProjectSummary(targetAxis.programId, targetAxis.id, input.folderName, updated);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      project = parseProjectFolderFallback(
+        targetAxis.programId,
+        targetAxis.id,
+        input.folderName,
+        message,
+      );
+    }
+  } else {
+    project = parseProjectFolderFallback(targetAxis.programId, targetAxis.id, input.folderName);
+  }
+
+  const snapshot = await getCatalogSnapshot(projectsDir);
+  return { snapshot, project };
+}
+
+export async function deleteProject(
+  projectsDir: string,
+  rawInput: unknown,
+): Promise<CatalogSnapshot> {
+  const input = DeleteProjectInputSchema.parse(rawInput);
+  const catalog = await readCatalog(projectsDir);
+
+  const axis = catalog.axes.find((a) => a.id === input.axisId && a.programId === input.programId);
+  if (!axis) {
+    throw new Error(`El eje "${input.programId}/${input.axisId}" no existe.`);
+  }
+
+  const projectDir = getProjectDir(projectsDir, input.programId, input.axisId, input.folderName);
+  if (!(await fileExists(projectDir))) {
+    throw new Error(
+      `No se encontró la carpeta del proyecto "${input.programId}/${input.axisId}/${input.folderName}".`,
+    );
+  }
+
+  await removePathWithRetry(projectDir);
+  return getCatalogSnapshot(projectsDir);
+}
+
+export async function openProjectInExplorer(
+  projectsDir: string,
+  rawInput: unknown,
+): Promise<{ path: string }> {
+  const input = OpenProjectInExplorerInputSchema.parse(rawInput);
+  const projectDir = getProjectDir(projectsDir, input.programId, input.axisId, input.folderName);
+  if (!(await fileExists(projectDir))) {
+    throw new Error(
+      `No se encontró la carpeta del proyecto "${input.programId}/${input.axisId}/${input.folderName}".`,
+    );
+  }
+
+  const command =
+    process.platform === 'win32'
+      ? 'explorer.exe'
+      : process.platform === 'darwin'
+        ? 'open'
+        : 'xdg-open';
+
+  const child = spawn(command, [projectDir], {
+    detached: true,
+    stdio: 'ignore',
+  });
+  child.unref();
+
+  return { path: projectDir };
 }

@@ -11,12 +11,16 @@ import {
 import {
   createAxis,
   createProgram,
+  createProject,
   deleteAxis,
   deleteProgram,
+  deleteProject,
   ensureCatalogFile,
   getCatalogSnapshot,
+  migrateProject,
   updateAxis,
   updateProgram,
+  updateProject,
 } from './proyectos-fs.js';
 
 describe('proyectos domain helpers', () => {
@@ -134,5 +138,112 @@ describe('proyectos filesystem service', () => {
 
     const freshSnap = await getCatalogSnapshot(tmpDir);
     assert.equal(freshSnap.catalog.programs.length, 1);
+  });
+
+  it('creates projects with auto-incrementing 6-digit IDs and full folder scaffold', async () => {
+    await createProgram(tmpDir, { id: 'FOOD', name: 'Alimentación' });
+    await createAxis(tmpDir, { id: 'DSRT', name: 'Postres', programId: 'FOOD' });
+
+    const first = await createProject(tmpDir, {
+      programId: 'FOOD',
+      axisId: 'DSRT',
+      name: 'Tarta: de/queso?',
+    });
+    assert.equal(first.project.numericId, 1);
+    assert.equal(first.project.canonicalId, 'FOODDSRT-000001');
+    assert.equal(first.project.folderName, '000001 Tarta de queso');
+    assert.equal(first.project.relativePath, 'FOOD/DSRT/000001 Tarta de queso');
+    assert.equal(first.project.status, 'planeando');
+    assert.equal(first.snapshot.catalog.lastProjectId, 1);
+
+    const projectRoot = path.join(tmpDir, 'FOOD', 'DSRT', '000001 Tarta de queso');
+    await fs.access(path.join(projectRoot, 'project.yaml'));
+    await fs.access(path.join(projectRoot, 'risks.yaml'));
+    await fs.access(path.join(projectRoot, 'docs'));
+    await fs.access(path.join(projectRoot, '_agent'));
+
+    const second = await createProject(tmpDir, {
+      programId: 'FOOD',
+      axisId: 'DSRT',
+      name: 'Flan casero',
+      status: 'activo',
+    });
+    assert.equal(second.project.numericId, 2);
+    assert.equal(second.project.canonicalId, 'FOODDSRT-000002');
+    assert.equal(second.project.status, 'activo');
+    assert.equal(second.snapshot.catalog.lastProjectId, 2);
+  });
+
+  it('updates project name and status, migrates across axes, and deletes permanently without reusing IDs', async () => {
+    await createProgram(tmpDir, { id: 'FOOD', name: 'Alimentación' });
+    await createProgram(tmpDir, { id: 'TECH', name: 'Tecnología' });
+    await createAxis(tmpDir, { id: 'DSRT', name: 'Postres', programId: 'FOOD' });
+    await createAxis(tmpDir, { id: 'APPS', name: 'Aplicaciones', programId: 'TECH' });
+
+    const created = await createProject(tmpDir, {
+      programId: 'FOOD',
+      axisId: 'DSRT',
+      name: 'Tarta inicial',
+    });
+    await fs.writeFile(
+      path.join(tmpDir, 'FOOD', 'DSRT', created.project.folderName, 'docs', 'receta.md'),
+      '# Receta\n',
+      'utf8',
+    );
+
+    const updated = await updateProject(tmpDir, {
+      programId: 'FOOD',
+      axisId: 'DSRT',
+      folderName: created.project.folderName,
+      name: 'Tarta de queso',
+      status: 'en pausa',
+    });
+    assert.equal(updated.project.folderName, '000001 Tarta de queso');
+    assert.equal(updated.project.status, 'en pausa');
+    await fs.access(
+      path.join(tmpDir, 'FOOD', 'DSRT', '000001 Tarta de queso', 'docs', 'receta.md'),
+    );
+
+    await assert.rejects(
+      () =>
+        migrateProject(tmpDir, {
+          programId: 'FOOD',
+          axisId: 'DSRT',
+          folderName: updated.project.folderName,
+          targetAxisId: 'DSRT',
+        }),
+      /ya pertenece al eje/,
+    );
+
+    const migrated = await migrateProject(tmpDir, {
+      programId: 'FOOD',
+      axisId: 'DSRT',
+      folderName: updated.project.folderName,
+      targetAxisId: 'APPS',
+    });
+    assert.equal(migrated.project.programId, 'TECH');
+    assert.equal(migrated.project.axisId, 'APPS');
+    assert.equal(migrated.project.canonicalId, 'TECHAPPS-000001');
+    assert.equal(migrated.project.relativePath, 'TECH/APPS/000001 Tarta de queso');
+    await fs.access(
+      path.join(tmpDir, 'TECH', 'APPS', '000001 Tarta de queso', 'docs', 'receta.md'),
+    );
+
+    const afterDelete = await deleteProject(tmpDir, {
+      programId: 'TECH',
+      axisId: 'APPS',
+      folderName: migrated.project.folderName,
+    });
+    assert.equal(afterDelete.axisProjects['APPS']?.length, 0);
+    assert.equal(afterDelete.catalog.lastProjectId, 1);
+
+    // Next created project must still increment to 000002.
+    const nextProj = await createProject(tmpDir, {
+      programId: 'TECH',
+      axisId: 'APPS',
+      name: 'Antea',
+    });
+    assert.equal(nextProj.project.numericId, 2);
+    assert.equal(nextProj.project.canonicalId, 'TECHAPPS-000002');
   });
 });

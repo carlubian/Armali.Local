@@ -2,6 +2,9 @@ import { z } from 'zod';
 
 export const CATALOG_FILE_NAME = 'catalog.yaml';
 export const PROJECT_FILE_NAME = 'project.yaml';
+export const RISKS_FILE_NAME = 'risks.yaml';
+export const PROJECT_DOCS_DIR = 'docs';
+export const PROJECT_AGENT_DIR = '_agent';
 
 export const FOUR_LETTER_CODE_REGEX = /^[A-Z]{4}$/;
 
@@ -254,13 +257,77 @@ export const DeleteAxisInputSchema = z.object({
 });
 export type DeleteAxisInput = z.input<typeof DeleteAxisInputSchema>;
 
+export const CreateProjectInputSchema = z.object({
+  programId: FourLetterCodeSchema,
+  axisId: FourLetterCodeSchema,
+  name: EntityNameSchema,
+  status: ProjectStatusSchema.default('planeando'),
+});
+export type CreateProjectInput = z.input<typeof CreateProjectInputSchema>;
+
+export const UpdateProjectInputSchema = z.object({
+  programId: FourLetterCodeSchema,
+  axisId: FourLetterCodeSchema,
+  folderName: z.string().min(1),
+  name: EntityNameSchema,
+  status: ProjectStatusSchema,
+});
+export type UpdateProjectInput = z.input<typeof UpdateProjectInputSchema>;
+
+export const MigrateProjectInputSchema = z.object({
+  programId: FourLetterCodeSchema,
+  axisId: FourLetterCodeSchema,
+  folderName: z.string().min(1),
+  targetAxisId: FourLetterCodeSchema,
+});
+export type MigrateProjectInput = z.input<typeof MigrateProjectInputSchema>;
+
+export const DeleteProjectInputSchema = z.object({
+  programId: FourLetterCodeSchema,
+  axisId: FourLetterCodeSchema,
+  folderName: z.string().min(1),
+});
+export type DeleteProjectInput = z.input<typeof DeleteProjectInputSchema>;
+
+export const OpenProjectInExplorerInputSchema = z.object({
+  programId: FourLetterCodeSchema,
+  axisId: FourLetterCodeSchema,
+  folderName: z.string().min(1),
+});
+export type OpenProjectInExplorerInput = z.input<typeof OpenProjectInExplorerInputSchema>;
+
+export const InitialRisksFileSchema = z.object({
+  version: z.literal(1).default(1),
+  risks: z.array(z.unknown()).default([]),
+});
+
 export interface AxisProjectSummary {
   folderName: string;
   numericId: number | null;
+  canonicalId: string | null;
+  programId: string;
+  axisId: string;
   name: string;
+  status: ProjectStatus;
+  createdAt: string | null;
+  updatedAt: string | null;
+  relativePath: string;
+  hasMetadataError?: boolean;
+  metadataError?: string;
 }
 
 export interface CatalogSnapshot {
   catalog: Catalog;
   axisProjects: Record<string, AxisProjectSummary[]>;
+}
+
+export interface ProjectMutationResult {
+  snapshot: CatalogSnapshot;
+  project: AxisProjectSummary;
+}
+
+export function getProjectKey(
+  project: Pick<AxisProjectSummary, 'programId' | 'axisId' | 'folderName'>,
+): string {
+  return `${project.programId}/${project.axisId}/${project.folderName}`;
 }
