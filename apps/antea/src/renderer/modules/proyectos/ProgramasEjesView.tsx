@@ -1,9 +1,7 @@
 import { useMemo } from 'react';
 import {
-  Button,
   ContextMenu,
   DataTable,
-  Icon,
   ObjectCard,
   Pill,
   Window,
@@ -30,13 +28,11 @@ interface ProgramasEjesViewProps {
   selectedAxisId: string | null;
   onSelectProgram: (programId: string) => void;
   onSelectAxis: (axisId: string | null) => void;
-  onCreateProgram: () => void;
   onEditProgram: (program: Program) => void;
   onDeleteProgram: (program: Program) => void;
   onCreateAxis: (programId: string) => void;
   onEditAxis: (axis: Axis) => void;
   onDeleteAxis: (axis: Axis) => void;
-  onRetry: () => void;
 }
 
 export function ProgramasEjesView({
@@ -48,13 +44,11 @@ export function ProgramasEjesView({
   selectedAxisId,
   onSelectProgram,
   onSelectAxis,
-  onCreateProgram,
   onEditProgram,
   onDeleteProgram,
   onCreateAxis,
   onEditAxis,
   onDeleteAxis,
-  onRetry,
 }: ProgramasEjesViewProps) {
   const selectedProgram = useMemo(
     () => catalog.programs.find((p) => p.id === selectedProgramId) ?? null,
@@ -74,11 +68,6 @@ export function ProgramasEjesView({
         axis,
       }));
   }, [catalog.axes, axisProjects, selectedProgram]);
-
-  const selectedAxis = useMemo(
-    () => axisRows.find((r) => r.id === selectedAxisId)?.axis ?? null,
-    [axisRows, selectedAxisId],
-  );
 
   const columns = useMemo<DataTableColumn<AxisRow>[]>(
     () => [
@@ -169,7 +158,8 @@ export function ProgramasEjesView({
         <div className="flex flex-col gap-4 max-w-2xl">
           <p className="text-body">
             No se ha podido validar el catálogo de Programas y Ejes en disco. Si lo editaste
-            manualmente, revisa el formato de <code>antea/proyectos/catalog.yaml</code>.
+            manualmente, revisa el formato de <code>antea/proyectos/catalog.yaml</code> y pulsa{' '}
+            <strong>Sincronizar</strong> en la cinta superior.
           </p>
           <pre
             className="rounded-lg p-3 text-xs overflow-x-auto whitespace-pre-wrap"
@@ -177,11 +167,6 @@ export function ProgramasEjesView({
           >
             {loadError}
           </pre>
-          <div>
-            <Button variant="primary" icon="arrow-u-up-right" onClick={onRetry}>
-              Reintentar lectura
-            </Button>
-          </div>
         </div>
       </Window>
     );
@@ -197,11 +182,6 @@ export function ProgramasEjesView({
           hue="iris"
           meta={`${catalog.programs.length} ${catalog.programs.length === 1 ? 'programa' : 'programas'}`}
           active
-          actions={
-            <Button variant="primary" size="sm" icon="plus" onClick={onCreateProgram}>
-              Nuevo
-            </Button>
-          }
           className="h-full"
         >
           {isLoading ? (
@@ -209,14 +189,12 @@ export function ProgramasEjesView({
               Cargando catálogo...
             </p>
           ) : catalog.programs.length === 0 ? (
-            <div className="flex flex-col items-start gap-3 py-4">
+            <div className="flex flex-col items-start gap-2 py-4">
               <p className="text-body" style={{ color: 'var(--ink-muted)' }}>
-                Todavía no hay ningún programa creado. Cada programa tiene un código único de 4
-                letras (ej. <code>FOOD</code>) y agrupa sus ejes.
+                Todavía no hay ningún programa creado. Usa <strong>Nuevo programa</strong> en la
+                cinta superior para dar de alta el primero (código único de 4 letras, ej.{' '}
+                <code>FOOD</code>).
               </p>
-              <Button variant="primary" icon="plus-circle" onClick={onCreateProgram}>
-                Crear primer programa
-              </Button>
             </div>
           ) : (
             <div className="flex flex-col gap-2.5">
@@ -265,85 +243,23 @@ export function ProgramasEjesView({
               : undefined
           }
           active
-          actions={
-            selectedProgram ? (
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  icon="pencil-simple"
-                  onClick={() => onEditProgram(selectedProgram)}
-                >
-                  Editar programa
-                </Button>
-                <Button
-                  variant="primary"
-                  size="sm"
-                  icon="plus"
-                  onClick={() => onCreateAxis(selectedProgram.id)}
-                >
-                  Nuevo eje
-                </Button>
-              </div>
-            ) : undefined
-          }
-          footer={
-            selectedAxis ? (
-              <div className="flex items-center justify-between gap-3 w-full">
-                <div className="flex items-center gap-2 text-sm">
-                  <Icon name="rows" size={15} />
-                  <span>
-                    Eje seleccionado:{' '}
-                    <strong>
-                      {selectedAxis.programId}/{selectedAxis.id} · {selectedAxis.name}
-                    </strong>
-                  </span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    icon="pencil-simple"
-                    onClick={() => onEditAxis(selectedAxis)}
-                  >
-                    Editar eje
-                  </Button>
-                  <Button
-                    variant="danger"
-                    size="sm"
-                    icon={(axisProjects[selectedAxis.id]?.length ?? 0) > 0 ? 'swap' : 'trash'}
-                    onClick={() => onDeleteAxis(selectedAxis)}
-                  >
-                    {(axisProjects[selectedAxis.id]?.length ?? 0) > 0
-                      ? 'Migrar y eliminar'
-                      : 'Eliminar eje'}
-                  </Button>
-                </div>
-              </div>
-            ) : undefined
-          }
           className="h-full"
         >
           {!selectedProgram ? (
             <div className="flex flex-col items-start gap-2 py-4">
               <p className="text-body" style={{ color: 'var(--ink-muted)' }}>
-                Selecciona o crea un programa a la izquierda para gestionar sus ejes.
+                Selecciona un programa a la izquierda o crea uno desde{' '}
+                <strong>Nuevo programa</strong> en la cinta superior para gestionar sus ejes.
               </p>
             </div>
           ) : axisRows.length === 0 ? (
-            <div className="flex flex-col items-start gap-3 py-4">
+            <div className="flex flex-col items-start gap-2 py-4">
               <p className="text-body" style={{ color: 'var(--ink-muted)' }}>
                 El programa <strong>{selectedProgram.name}</strong> (
-                <code>{selectedProgram.id}</code>) todavía no tiene ejes. Crea el primero para poder
-                organizar proyectos dentro de <code>proyectos/{selectedProgram.id}/</code>.
+                <code>{selectedProgram.id}</code>) todavía no tiene ejes. Usa{' '}
+                <strong>Nuevo eje</strong> en la cinta superior para crear el primero dentro de{' '}
+                <code>proyectos/{selectedProgram.id}/</code>.
               </p>
-              <Button
-                variant="primary"
-                icon="plus"
-                onClick={() => onCreateAxis(selectedProgram.id)}
-              >
-                Crear primer eje en {selectedProgram.id}
-              </Button>
             </div>
           ) : (
             <DataTable<AxisRow>

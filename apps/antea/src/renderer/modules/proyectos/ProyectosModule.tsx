@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   AppFrame,
-  Button,
   ObjectCard,
   Pill,
   Ribbon,
@@ -190,39 +189,25 @@ export function ProyectosModule({
       );
     }
 
-    groups.push(
-      {
-        id: 'workspace',
-        label: 'Workspace',
-        items: [
-          {
-            label: 'Carpeta OneDrive',
-            icon: 'folder-open',
-            hue: 'sky',
-            onSelect: onPickWorkspace,
-          },
-          {
-            label: 'Sincronizar',
-            icon: 'arrow-u-up-right',
-            hue: 'mint',
-            disabled: !workspace?.exists || isInitializingWorkspace,
-            onSelect: onRefreshWorkspace,
-          },
-        ],
-      },
-      {
-        id: 'navegacion',
-        label: 'Navegación',
-        items: [
-          {
-            label: 'Módulos',
-            icon: 'squares-four',
-            hue: 'iris',
-            onSelect: onOpenLauncher,
-          },
-        ],
-      },
-    );
+    groups.push({
+      id: `${section}-workspace`,
+      label: 'Workspace',
+      items: [
+        {
+          label: 'Carpeta OneDrive',
+          icon: 'folder-open',
+          hue: 'sky',
+          onSelect: onPickWorkspace,
+        },
+        {
+          label: 'Sincronizar',
+          icon: 'arrow-u-up-right',
+          hue: 'mint',
+          disabled: !workspace?.exists || isInitializingWorkspace,
+          onSelect: onRefreshWorkspace,
+        },
+      ],
+    });
 
     return [{ id: 'general', label: 'Inicio', groups }];
   }, [
@@ -235,7 +220,6 @@ export function ProyectosModule({
     isInitializingWorkspace,
     onPickWorkspace,
     onRefreshWorkspace,
-    onOpenLauncher,
   ]);
 
   return (
@@ -268,15 +252,11 @@ export function ProyectosModule({
           <Window title="Configurar workspace" icon="folder-open" hue="sky" active>
             <div className="flex flex-col gap-3 max-w-2xl">
               <p className="text-body" style={{ color: 'var(--ink-muted)' }}>
-                Configura la carpeta local de OneDrive (<code>ArmaliWorkspace</code>) para
-                inicializar automáticamente <code>antea/_shared/</code> y{' '}
-                <code>antea/proyectos/</code> y activar la sincronización en caliente.
+                Usa <strong>Carpeta OneDrive</strong> en la cinta superior para configurar la
+                carpeta local de OneDrive (<code>ArmaliWorkspace</code>), inicializar
+                automáticamente <code>antea/_shared/</code> y <code>antea/proyectos/</code> y
+                activar la sincronización en caliente.
               </p>
-              <div className="flex items-center gap-3">
-                <Button variant="primary" icon="folder-open" onClick={onPickWorkspace}>
-                  Configurar carpeta de OneDrive
-                </Button>
-              </div>
             </div>
           </Window>
         ) : section === 'programas-ejes' ? (
@@ -298,7 +278,6 @@ export function ProyectosModule({
               setSelectedAxisId(null);
             }}
             onSelectAxis={setSelectedAxisId}
-            onCreateProgram={() => openDialog({ kind: 'create-program' })}
             onEditProgram={(program) => openDialog({ kind: 'edit-program', program })}
             onDeleteProgram={(program) => openDialog({ kind: 'delete-program', program })}
             onCreateAxis={(programId) =>
@@ -306,7 +285,6 @@ export function ProyectosModule({
             }
             onEditAxis={(axis) => openDialog({ kind: 'edit-axis', axis })}
             onDeleteAxis={(axis) => openDialog({ kind: 'delete-axis', axis })}
-            onRetry={() => void catalogQuery.refetch()}
           />
         ) : (
           <Window title="Proyectos" icon="kanban" hue="iris" active>
@@ -314,7 +292,7 @@ export function ProyectosModule({
               <p className="text-body" style={{ color: 'var(--ink-muted)' }}>
                 Espacio preparado para el árbol de proyectos (Programa → Eje → Proyecto) y su ciclo
                 de vida (Fase 2). Mientras tanto, puedes dar de alta Programas y Ejes desde la
-                pestaña <strong>Programas / Ejes</strong>.
+                pestaña <strong>Programas / Ejes</strong> en la barra superior.
               </p>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -340,10 +318,9 @@ export function ProyectosModule({
                   hue="iris"
                   title="Catálogo de Programas y Ejes"
                   meta={`${catalog.programs.length} programa(s) · ${catalog.axes.length} eje(s)`}
-                  onClick={() => setSection('programas-ejes')}
                   pills={
                     <Pill hue="sky" dot>
-                      Abrir gestión
+                      {catalog.programs.length === 0 ? 'Sin programas' : 'Catálogo activo'}
                     </Pill>
                   }
                 />

@@ -57,6 +57,12 @@ ArmaliWorkspace/antea/
   - **Instrucciones IA**
   - En estas subpáginas, la `TopBar` muestra un botón **Volver** para regresar a **Proyectos**, junto al contexto del proyecto activo (`AAAABBBB-CCCCCC · Nombre`).
 
+#### Principio de control único (sin duplicidades en la UI)
+Regla de referencia para todas las ventanas, subpáginas y futuros módulos de Antea:
+- **El `Ribbon` es el único lugar visible para los comandos**: no se duplican botones de acción en cabeceras o pies de paneles (`Window.actions`, `Window.footer`) ni botones CTA en estados vacíos o pantallas de error cuando el comando ya está disponible en el `Ribbon`. En estados vacíos se orienta al usuario indicando qué acción usar en la cinta superior.
+- **La `TopBar` concentra la navegación global y el `Launcher`**: los controles propios de la `TopBar` (botón del `Launcher` en la esquina superior izquierda, pestañas de navegación principal y botón **Volver**) no se duplican en el `Ribbon` ni en el cuerpo de las vistas.
+- Los menús contextuales de clic derecho (`ContextMenu`) sobre filas o nodos pueden ofrecerse como atajo secundario bajo el cursor, sin añadir botones visibles duplicados.
+
 ```mermaid
 flowchart LR
     Launcher["Launcher Antea"] --> Proyectos["Proyectos (TopBar)"]
