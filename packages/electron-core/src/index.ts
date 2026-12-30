@@ -1,13 +1,22 @@
 import path from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain } from 'electron';
 import {
+  ensureDir,
   fileExists,
   getLocalConfigPath,
   readLocalConfig,
+  resolveWorkspacePath,
   saveWindowBounds,
   setWorkspacePath,
+  watchWorkspaceDir,
+  type WorkspaceWatcherHandle,
 } from '@armali/workspace';
-import type { ArmaliEvent, RpcHandlerMap, WorkspaceInfo } from '@armali/runtime';
+import type {
+  ArmaliEvent,
+  RpcHandlerMap,
+  WorkspaceChangedPayload,
+  WorkspaceInfo,
+} from '@armali/runtime';
 
 export interface CreateArmaliAppOptions {
   appId: string;
@@ -18,6 +27,10 @@ export interface CreateArmaliAppOptions {
   defaultWidth?: number;
   defaultHeight?: number;
   handlers?: RpcHandlerMap;
+  /** Subdirectory inside the configured workspace to watch with chokidar (e.g. 'antea'). */
+  watchSubpath?: string;
+  /** Debounce interval in milliseconds for chokidar events. */
+  watchDebounceMs?: number;
 }
 
 const RPC_CHANNEL = 'armali:rpc';
@@ -25,9 +38,45 @@ const EVENT_CHANNEL = 'armali:event';
 
 export async function createArmaliApp(options: CreateArmaliAppOptions): Promise<void> {
   let mainWindow: BrowserWindow | null = null;
+  let watcher: WorkspaceWatcherHandle | null = null;
 
   const emitEvent = (event: ArmaliEvent) => {
     mainWindow?.webContents.send(EVENT_CHANNEL, event);
+  };
+
+  const closeWatcher = async () => {
+    if (!watcher) return;
+    const active = watcher;
+    watcher = null;
+    await active.close();
+  };
+
+  const syncWatcher = async () => {
+    if (!options.watchSubpath) return;
+    await closeWatcher();
+
+    const { workspacePath } = await readLocalConfig();
+    if (!workspacePath || !(await fileExists(workspacePath))) {
+      return;
+    }
+
+    const targetDir = resolveWorkspacePath(workspacePath, options.watchSubpath);
+    await ensureDir(targetDir);
+
+    watcher = watchWorkspaceDir(
+      targetDir,
+      (events) => {
+        const payload: WorkspaceChangedPayload = {
+          subpath: options.watchSubpath,
+          events: events.map((entry) => ({
+            ...entry,
+            relativePath: path.relative(targetDir, entry.path).split(path.sep).join('/'),
+          })),
+        };
+        emitEvent({ type: 'workspace:changed', payload });
+      },
+      options.watchDebounceMs,
+    );
   };
 
   const getWorkspaceInfo = async (): Promise<WorkspaceInfo> => {
@@ -44,6 +93,7 @@ export async function createArmaliApp(options: CreateArmaliAppOptions): Promise<
     'workspace:getInfo': getWorkspaceInfo,
     'workspace:setPath': async (input: { workspacePath: string }) => {
       await setWorkspacePath(input.workspacePath);
+      await syncWatcher();
       const info = await getWorkspaceInfo();
       emitEvent({ type: 'workspace:updated', payload: info });
       return info;
@@ -60,6 +110,7 @@ export async function createArmaliApp(options: CreateArmaliAppOptions): Promise<
       const selected = result.filePaths[0];
       if (!selected) return null;
       await setWorkspacePath(selected);
+      await syncWatcher();
       const info = await getWorkspaceInfo();
       emitEvent({ type: 'workspace:updated', payload: info });
       return info;
@@ -121,11 +172,16 @@ export async function createArmaliApp(options: CreateArmaliAppOptions): Promise<
   });
 
   await createWindow();
+  await syncWatcher();
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
       void createWindow();
     }
+  });
+
+  app.on('before-quit', () => {
+    void closeWatcher();
   });
 
   app.on('window-all-closed', () => {

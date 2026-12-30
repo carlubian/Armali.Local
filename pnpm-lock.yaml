@@ -157,6 +157,76 @@ importers:
         specifier: 'catalog:'
         version: 6.4.6(@types/node@22.20.8)(jiti@2.7.0)(lightningcss@1.33.0)(yaml@2.9.1)
 
+  apps/antea:
+    dependencies:
+      '@armali/electron-core':
+        specifier: workspace:*
+        version: link:../../packages/electron-core
+      '@armali/runtime':
+        specifier: workspace:*
+        version: link:../../packages/runtime
+      '@armali/storage':
+        specifier: workspace:*
+        version: link:../../packages/storage
+      '@armali/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      '@armali/workspace':
+        specifier: workspace:*
+        version: link:../../packages/workspace
+      '@tanstack/react-query':
+        specifier: 'catalog:'
+        version: 5.109.0(@types/react@19.3.4)(react@19.3.1)
+      react:
+        specifier: 'catalog:'
+        version: 19.3.1
+      react-dom:
+        specifier: 'catalog:'
+        version: 19.3.1(react@19.3.1)
+      zod:
+        specifier: 'catalog:'
+        version: 3.25.76
+      zustand:
+        specifier: 'catalog:'
+        version: 5.1.1(@types/react@19.3.4)(react@19.3.1)
+    devDependencies:
+      '@armali/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@tailwindcss/vite':
+        specifier: 'catalog:'
+        version: 4.3.5(vite@6.4.6(@types/node@22.20.8)(jiti@2.7.0)(lightningcss@1.33.0)(yaml@2.9.1))
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.20.8
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: 'catalog:'
+        version: 19.3.0(@types/react@19.3.4)
+      '@vitejs/plugin-react':
+        specifier: 'catalog:'
+        version: 4.7.0(vite@6.4.6(@types/node@22.20.8)(jiti@2.7.0)(lightningcss@1.33.0)(yaml@2.9.1))
+      electron:
+        specifier: 'catalog:'
+        version: 35.7.5
+      electron-builder:
+        specifier: 'catalog:'
+        version: 26.18.0(electron-builder-squirrel-windows@26.18.0)
+      electron-vite:
+        specifier: 'catalog:'
+        version: 3.1.0(vite@6.4.6(@types/node@22.20.8)(jiti@2.7.0)(lightningcss@1.33.0)(yaml@2.9.1))
+      tailwindcss:
+        specifier: 'catalog:'
+        version: 4.3.5
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+      vite:
+        specifier: 'catalog:'
+        version: 6.4.6(@types/node@22.20.8)(jiti@2.7.0)(lightningcss@1.33.0)(yaml@2.9.1)
+
   packages/config: {}
 
   packages/electron-core:
@@ -3659,11 +3729,11 @@ snapshots:
 
   node-abi@4.45.0:
     dependencies:
-      semver: 7.7.4
+      semver: 7.8.6
 
   node-api-version@0.2.1:
     dependencies:
-      semver: 7.7.4
+      semver: 7.8.6
 
   node-gyp@12.4.0:
     dependencies:
@@ -3672,7 +3742,7 @@ snapshots:
       graceful-fs: 4.2.12
       nopt: 9.0.0
       proc-log: 6.1.0
-      semver: 7.7.4
+      semver: 7.8.6
       tar: 7.5.24
       tinyglobby: 0.2.17
       undici: 6.29.2
