@@ -6,8 +6,9 @@ import {
   ANTEA_SHARED_DIR,
   type AnteaWorkspaceStatus,
 } from '../../shared/workspace.js';
+import { ensureCatalogFile } from '../services/proyectos-fs.js';
 
-async function resolveAnteaDirs(): Promise<{
+export async function resolveAnteaDirs(): Promise<{
   rootDir: string;
   sharedDir: string;
   projectsDir: string;
@@ -58,6 +59,7 @@ export function createAnteaWorkspaceHandlers(): RpcHandlerMap {
       }
 
       await Promise.all([ensureDir(dirs.sharedDir), ensureDir(dirs.projectsDir)]);
+      await ensureCatalogFile(dirs.projectsDir);
       return buildStatus(dirs);
     },
   };

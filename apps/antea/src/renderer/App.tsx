@@ -113,7 +113,7 @@ export function App() {
       >
         <TextField
           label="Ruta local de OneDrive"
-          hint="Ejemplo: C:\Users\carlos\OneDrive\ArmaliWorkspace"
+          hint="Ejemplo: C:\Users\carlu\OneDrive\Archivos\_armali"
           value={manualPath}
           onChange={(e) => setManualPath(e.target.value)}
         />
