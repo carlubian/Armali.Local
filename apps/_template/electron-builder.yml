@@ -1,0 +1,15 @@
+appId: local.armali.template
+productName: Armali Template
+directories:
+  buildResources: build
+  output: release
+files:
+  - out/**/*
+win:
+  target:
+    - portable
+    - nsis
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true

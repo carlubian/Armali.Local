@@ -1,0 +1,14 @@
+<!-- @dsCard group="Data and feedback" height=300 width=860 -->
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>DataTable</title>
+<style>html,body,#root{height:100%;margin:0}.stage{min-height:100%;padding:24px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;align-content:center}</style></head>
+<body><div id="root"></div>
+<script>
+const h = React.createElement, { useState } = React, N = window.Nacre;
+const rows = [['a', 'Oak board 40 mm', 'Wood', 18, 42.5, 'mint', 'In stock'], ['b', 'Walnut board 30 mm', 'Wood', 3, 68, 'butter', 'Low'], ['c', 'Brass hinge', 'Hardware', 0, 4.2, 'coral', 'Out of stock'], ['d', 'Linseed oil 1 L', 'Finish', 11, 12.9, 'mint', 'In stock']].map(([id, name, kind, qty, price, hue, state]) => ({ id, name, kind, qty, price, hue, state }));
+const ic = { mint: 'check-circle', butter: 'warning', coral: 'x-circle' };
+function App() { const [sel, setSel] = useState(['b']), [sort, setSort] = useState({ key: 'name', dir: 'asc' }); const r = [...rows].sort((a, b) => (a[sort.key] > b[sort.key] ? 1 : -1) * (sort.dir === 'asc' ? 1 : -1));
+  return h(N.Backdrop, { style: { padding: 24 } }, h(N.Window, { icon: 'barcode', hue: 'mint', title: 'Stock', meta: '4 items', flush: true }, h(N.DataTable, { label: 'Stock', rows: r, selected: sel, onSelect: setSel, sort, onSort: setSort, menu: x => [{ label: 'Reorder', icon: 'shopping-cart-simple', hue: 'mint' }, { label: 'Edit', icon: 'pencil-simple' }, { type: 'separator' }, { label: 'Remove', icon: 'trash', danger: true }],
+    columns: [{ key: 'name', label: 'Item' }, { key: 'kind', label: 'Kind', render: x => h(N.Tag, { hue: x.kind === 'Wood' ? 'apricot' : x.kind === 'Finish' ? 'iris' : 'sky' }, x.kind) }, { key: 'state', label: 'Status', render: x => h(N.Pill, { hue: x.hue, icon: ic[x.hue] }, x.state) }, { key: 'qty', label: 'Quantity', align: 'end' }, { key: 'price', label: 'Price', align: 'end', render: x => x.price.toFixed(2) + ' €' }] }))); }
+ReactDOM.createRoot(document.getElementById('root')).render(h(App));
+</script></body></html>

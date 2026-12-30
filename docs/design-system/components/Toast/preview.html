@@ -1,0 +1,10 @@
+<!-- @dsCard group="Data and feedback" height=150 -->
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Toast</title>
+<style>html,body,#root{height:100%;margin:0}.stage{min-height:100%;padding:24px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;align-content:center}</style></head>
+<body><div id="root"></div>
+<script>
+const h = React.createElement, { useState } = React, N = window.Nacre;
+const App = () => h(N.Backdrop, { style: { height: '100%' } }, h('div', { className: 'stage' }, h(N.Toast, { title: 'Order 2040 delivered', onClose: () => {}, actions: h(N.Button, { size: 'sm' }, 'Undo') }, 'Marta Ferrer signed at 10:12.'), h(N.Toast, { icon: 'warning-circle', hue: 'coral', title: 'Invoice not sent', onClose: () => {}, actions: h(N.Button, { size: 'sm' }, 'Try again') }, 'The mail server did not answer.')));
+ReactDOM.createRoot(document.getElementById('root')).render(h(App));
+</script></body></html>

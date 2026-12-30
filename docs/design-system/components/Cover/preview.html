@@ -1,0 +1,22 @@
+<!-- @dsCard height=320 -->
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Nacre</title>
+<style>
+html,body{margin:0;height:100%}
+.cover{position:relative;width:960px;height:320px;overflow:hidden;background:var(--ground)}
+svg{position:absolute;inset:0}
+.iris{fill:var(--iris);rx:var(--radius-xl)}.mint{fill:var(--mint);rx:var(--radius-xl)}.apricot{fill:var(--apricot);rx:var(--radius-xl)}.raised{fill:var(--surface-raised);rx:var(--radius-xl)}
+.orchid{fill:var(--orchid)}.butter{fill:var(--butter)}
+.tile{fill:var(--ground);rx:var(--radius-sm)}.bar{fill:var(--ground);rx:4px}
+.raised~.tile{fill:var(--ink)}.raised~.bar{fill:var(--ink)}
+.words{position:absolute;left:32px;bottom:32px;width:432px;font-family:var(--font-sans)}
+.name{margin:0;font-size:116px;line-height:.95;font-weight:600;letter-spacing:-.04em;color:var(--ink)}
+.line{margin:16px 0 0;font-size:14px;line-height:20px;color:var(--ink-muted)}
+</style></head><body><div class="cover">
+<!-- blocks: iris 208x280, mint 272x176, apricot 136x176, surface-raised 136x112; orchid and butter as two dots
+     arrangement: windows on a desktop, tiled with a space-4 gap and bleeding off the top, right and bottom
+     pattern: the literal motif. "Every surface has a title bar": icon tile, title stroke, rows of content
+     scales: space-4 gaps and insets, space-5 row pitch, radius-xl panes, radius-sm tiles -->
+<svg width="960" height="320" viewBox="0 0 960 320" aria-hidden="true"><rect class="iris" x="496" y="24" width="208" height="264"/><rect class="tile" x="512" y="40" width="24" height="24"/><rect class="bar" x="544" y="48" width="72" height="8"/><rect class="bar" x="512" y="88" width="176" height="8"/><rect class="bar" x="512" y="112" width="128" height="8"/><rect class="bar" x="512" y="136" width="152" height="8"/><rect class="bar" x="512" y="160" width="96" height="8"/><rect class="bar" x="512" y="184" width="176" height="8"/><rect class="bar" x="512" y="208" width="64" height="8"/><rect class="mint" x="720" y="-16" width="272" height="176"/><rect class="tile" x="736" y="0" width="24" height="24"/><rect class="bar" x="768" y="8" width="72" height="8"/><rect class="bar" x="736" y="48" width="200" height="8"/><rect class="bar" x="736" y="72" width="144" height="8"/><rect class="bar" x="736" y="96" width="184" height="8"/><rect class="apricot" x="720" y="176" width="136" height="176"/><rect class="tile" x="736" y="192" width="24" height="24"/><rect class="bar" x="768" y="200" width="32" height="8"/><rect class="bar" x="736" y="240" width="104" height="8"/><rect class="bar" x="736" y="264" width="64" height="8"/><rect class="bar" x="736" y="288" width="88" height="8"/><rect class="raised" x="872" y="176" width="136" height="112"/><rect class="tile" x="888" y="192" width="24" height="24"/><rect class="bar" x="920" y="200" width="32" height="8"/><circle class="orchid" cx="904" cy="256" r="12"/><circle class="butter" cx="936" cy="256" r="12"/></svg>
+<div class="words"><h1 class="name">Nacre</h1><p class="line">Dark glass, soft pastels and proper windows for the web.</p></div>
+</div></body></html>

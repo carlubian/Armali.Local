@@ -1,0 +1,14 @@
+<!-- @dsCard group="Frame" height=620 width=960 subtitle="Full-page app switcher; replaces the sidebar" -->
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Launcher</title>
+<style>html,body,#root{height:100%;margin:0}.stage{min-height:100%;padding:24px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;align-content:center}</style></head>
+<body><div id="root"></div>
+<script>
+const h = React.createElement, { useState } = React, N = window.Nacre;
+const groups = [
+  { label: 'Plan', apps: [{ name: 'Projects', icon: 'kanban', hue: 'iris' }, { name: 'Calendar', icon: 'calendar-dots', hue: 'sky', badge: '3' }, { name: 'Tasks', icon: 'list-checks', hue: 'mint' }, { name: 'Notes', icon: 'note-pencil', hue: 'butter' }, { name: 'Travel', icon: 'airplane-tilt', hue: 'sky' }, { name: 'Library', icon: 'book-open-text', hue: 'orchid' }] },
+  { label: 'Run', apps: [{ name: 'Inventory', icon: 'barcode', hue: 'mint' }, { name: 'Purchases', icon: 'shopping-cart-simple', hue: 'apricot' }, { name: 'Invoices', icon: 'receipt', hue: 'apricot', badge: 'New' }, { name: 'Contacts', icon: 'users', hue: 'orchid' }, { name: 'Files', icon: 'folder', hue: 'butter' }, { name: 'Reports', icon: 'chart-line-up', hue: 'iris' }] },
+];
+const App = () => h(N.Backdrop, { style: { height: '100%' } }, h(N.Launcher, { open: true, contained: true, title: 'Good morning', groups, onClose: () => {} }));
+ReactDOM.createRoot(document.getElementById('root')).render(h(App));
+</script></body></html>

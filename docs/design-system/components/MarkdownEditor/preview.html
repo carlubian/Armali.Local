@@ -1,0 +1,46 @@
+<!-- @dsCard group="Documents" height=760 width=1280 subtitle="Plain Markdown text; the commands live in the ribbon" -->
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>MarkdownEditor</title>
+<style>html,body,#root{height:100%;margin:0}.stage{min-height:100%;padding:24px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;align-content:center}</style></head>
+<body><div id="root"></div>
+<script>
+const h = React.createElement, { useState } = React, N = window.Nacre;
+const docs = { bench: `# Walnut bench
+
+Notes for **Iker Solana**. The wood arrives on *7 January*.
+
+## Before gluing
+
+- [x] Check that the boards are dry
+- [x] Mark the grain direction
+- [ ] Test the finish on an offcut
+
+## Coats of oil
+
+| Coat   | Mix                    | Drying |
+| ------ | ---------------------- | -----: |
+| First  | Half oil, half thinner |   24 h |
+| Second | Pure oil               |   24 h |
+| Third  | Pure oil, very thin    |   48 h |
+
+> Wipe off the excess after fifteen minutes. If it feels sticky the next day, there was too much.
+
+## Measurements
+
+1. Seat, \`1200 × 360 × 40 mm\`
+2. Legs, 420 mm, tapered to 25 mm
+
+See the [supplier's guide](https://example.com/oil) for the thinner.
+`, oven: '# Oven\n\nPreheat to 220 °C.\n', trip: '# Lisbon\n\n- [ ] Book the train\n' };
+const tree = [{ id: 'work', label: 'Workshop', icon: 'folder', iconOpen: 'folder-open', hue: 'butter', items: [{ id: 'bench', label: 'Walnut bench', icon: 'note-pencil', hue: 'butter' }] }, { id: 'home', label: 'Home', icon: 'folder', iconOpen: 'folder-open', hue: 'butter', items: [{ id: 'oven', label: 'Oven', icon: 'note-pencil', hue: 'butter' }, { id: 'trip', label: 'Lisbon', icon: 'note-pencil', hue: 'butter' }] }];
+function App() {
+  const [id, setId] = useState('bench'), [text, setText] = useState(docs), [reading, setReading] = useState(false), ed = N.useMarkdownEditor(), [list, setList] = useState(true), v = text[id];
+  const tabs = [{ id: 'home', label: 'Home', groups: [...N.markdownGroups(ed, { reading, onReading: setReading }), { label: 'Panels', items: [{ label: 'Notes', icon: 'sidebar-simple', hue: 'butter', pressed: list, onSelect: () => setList(!list) }] }] }, N.markdownTableTab(ed, { reading })].filter(Boolean);
+  return h(N.NavFrame, { asideWidth: 230, asideLabel: 'Notes', asideOpen: list, topBar: h(N.TopBar, { app: { name: 'Notes', icon: 'note-pencil', hue: 'butter' }, end: h(N.Avatar, { name: 'Elena Vidal' }) }), ribbon: h(N.Ribbon, { tabs }),
+    statusBar: h(N.StatusBar, null, h('span', null, N.countWords(v) + ' words'), !reading && h('span', null, 'Line ' + ed.state.line + ', column ' + ed.state.column)),
+    aside: h(N.Window, { icon: 'tree-structure', hue: 'butter', title: 'Notes', flush: true }, h(N.TreeView, { label: 'Notes', items: tree, selected: id, onSelect: n => { ed.scroll.current = 0; setId(n.id); if (innerWidth <= 720) setList(false); }, defaultExpanded: ['work', 'home'] })) },
+    h(N.Window, { icon: reading ? 'book-open-text' : 'note-pencil', hue: 'butter', title: { bench: 'Walnut bench', oven: 'Oven', trip: 'Lisbon' }[id], meta: reading ? 'Reading' : 'Editing', active: true, flush: true },
+      h(N.MarkdownEditor, { key: id, editor: ed, label: 'Note', value: v, hidden: reading, onChange: t => setText(o => ({ ...o, [id]: t })) }), reading && h(N.MarkdownView, { key: 'r' + id, editor: ed, value: v })));
+}
+ReactDOM.createRoot(document.getElementById('root')).render(h(App));
+</script></body></html>

@@ -1,0 +1,11 @@
+<!-- @dsCard group="Marks" height=344 subtitle="The bundled set, duotone; hover for the name" -->
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Icon</title>
+<style>html,body,#root{height:100%;margin:0}.stage{min-height:100%;padding:24px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;align-content:center}</style></head>
+<body><div id="root"></div>
+<script>
+const h = React.createElement, { useState } = React, N = window.Nacre;
+const names = N.iconNames;
+const App = () => h(N.Backdrop, { style: { padding: 24 } }, h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(44px,1fr))', gap: '18px 8px', justifyItems: 'center' } }, names.map(n => h('span', { key: n, title: n, style: { color: 'var(--ink)' } }, h(N.Icon, { name: n, size: 26, label: n })))));
+ReactDOM.createRoot(document.getElementById('root')).render(h(App));
+</script></body></html>

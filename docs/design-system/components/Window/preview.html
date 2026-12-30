@@ -1,0 +1,16 @@
+<!-- @dsCard group="Frame" height=330 subtitle="Glass panel with a title bar; focused and resting" -->
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Window</title>
+<style>html,body,#root{height:100%;margin:0}.stage{min-height:100%;padding:24px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;align-content:center}</style></head>
+<body><div id="root"></div>
+<script>
+const h = React.createElement, { useState } = React, N = window.Nacre;
+function App() { const [big, setBig] = useState(false);
+  return h(N.Backdrop, { style: { height: '100%' } }, h('div', { className: 'stage', style: { alignItems: 'stretch', height: '100%' } },
+    h(N.Window, { icon: 'wallet', hue: 'apricot', title: 'Budget', meta: 'January', active: true, expanded: big, onExpand: () => setBig(!big), onClose: () => {}, style: { flex: big ? '1 1 100%' : '1 1 320px' },
+      footer: [h(N.Button, { key: 1, variant: 'quiet' }, 'Discard'), h(N.Button, { key: 2, variant: 'primary', icon: 'check' }, 'Save budget')] },
+      h('div', { style: { display: 'grid', gap: 14 } }, [['Groceries', 312, 450, 'mint'], ['Transport', 96, 120, 'sky'], ['House', 540, 500, 'coral']].map(([l, v, m, u]) => h('div', { key: l }, h('div', { style: { display: 'flex', justifyContent: 'space-between', marginBottom: 6 } }, h('span', null, l), h('span', { className: 'nc-num nc-muted' }, v + ' of ' + m + ' €' + (v > m ? ', over' : ''))), h(N.Progress, { value: v, max: m, hue: u, label: l }))))),
+    !big && h(N.Window, { icon: 'users', hue: 'orchid', title: 'Household', style: { flex: '1 1 220px' }, actions: h(N.IconButton, { size: 'sm', icon: 'plus', label: 'Add person' }) },
+      h('div', { style: { display: 'grid', gap: 12 } }, [['Elena Vidal', 'orchid', 'Can edit'], ['Iker Solana', 'sky', 'Can view']].map(([n, u, r]) => h('div', { key: n, style: { display: 'flex', gap: 10, alignItems: 'center' } }, h(N.Avatar, { name: n, hue: u }), h('span', { className: 'nc-grow' }, n), h('span', { className: 'text-caption nc-muted' }, r))))))); }
+ReactDOM.createRoot(document.getElementById('root')).render(h(App));
+</script></body></html>

@@ -1,0 +1,10 @@
+<!-- @dsCard group="Marks" height=110 -->
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Pill</title>
+<style>html,body,#root{height:100%;margin:0}.stage{min-height:100%;padding:24px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;align-content:center}</style></head>
+<body><div id="root"></div>
+<script>
+const h = React.createElement, { useState } = React, N = window.Nacre;
+const App = () => h(N.Backdrop, { style: { height: '100%' } }, h('div', { className: 'stage', style: { gap: 8 } }, h(N.Pill, { hue: 'mint', icon: 'check-circle' }, 'Ready'), h(N.Pill, { hue: 'sky', icon: 'hammer' }, 'In workshop'), h(N.Pill, { hue: 'butter', icon: 'clock' }, 'Waiting'), h(N.Pill, { hue: 'coral', icon: 'warning-circle' }, 'Late'), h(N.Pill, { hue: 'iris', dot: true }, 'Planned'), h(N.Pill, null, 'Draft'), h(N.Pill, { hue: 'mint', solid: true }, 'New')));
+ReactDOM.createRoot(document.getElementById('root')).render(h(App));
+</script></body></html>

@@ -1,0 +1,41 @@
+<!-- @dsCard group="Documents" height=620 subtitle="Rendered and read-only" -->
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>MarkdownView</title>
+<style>html,body,#root{height:100%;margin:0}.stage{min-height:100%;padding:24px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;align-content:center}</style></head>
+<body><div id="root"></div>
+<script>
+const h = React.createElement, { useState } = React, N = window.Nacre;
+const text = `# Finishing with oil
+
+A short guide with **every element** the view can show, including \`inline code\`, ~~old advice~~ and [links](https://example.com).
+
+## Steps
+
+1. Sand to 180
+   - With the grain
+   - Dust off well
+2. Apply a thin coat
+
+- [x] Oil bought
+- [ ] Cloths washed
+
+> Oily cloths can catch fire on their own. Dry them flat, outdoors.
+
+| Oil | Dries in | Price |
+| :-- | :------: | ----: |
+| Linseed | 3 days | 12.90 € |
+| Tung | 2 days | 24.50 € |
+
+\`\`\`js
+const coats = area / coverage;
+\`\`\`
+
+---
+
+### Afterwards
+
+Wait a week before using it.
+`;
+const App = () => h(N.Backdrop, { style: { height: '100%', padding: 24 } }, h(N.Window, { icon: 'book-open-text', hue: 'sky', title: 'Finishing with oil', flush: true, style: { height: '100%' } }, h(N.MarkdownView, { value: text })));
+ReactDOM.createRoot(document.getElementById('root')).render(h(App));
+</script></body></html>

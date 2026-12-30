@@ -1,0 +1,17 @@
+<!-- @dsCard group="Frame" height=400 subtitle="Quick actions, nested submenus, checks and shortcuts" -->
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>ContextMenu</title>
+<style>html,body,#root{height:100%;margin:0}.stage{min-height:100%;padding:24px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;align-content:center}</style></head>
+<body><div id="root"></div>
+<script>
+const h = React.createElement, { useState } = React, N = window.Nacre;
+const items = [
+  { type: 'quick', items: [{ label: 'Cut', icon: 'scissors' }, { label: 'Copy', icon: 'copy' }, { label: 'Rename', icon: 'pencil-simple' }, { label: 'Share', icon: 'share-network' }] },
+  { label: 'Open', icon: 'folder-open', hue: 'butter', shortcut: 'Enter' },
+  { label: 'Tag as', icon: 'tag', hue: 'orchid', items: [{ label: 'Home', icon: 'house', hue: 'mint' }, { label: 'Travel', icon: 'airplane-tilt', hue: 'sky' }, { label: 'More tags', icon: 'dots-three', items: [{ label: 'Garden', hue: 'mint', checked: true }, { label: 'Paperwork', checked: false }, { type: 'separator' }, { label: 'New tag', icon: 'plus' }] }] },
+  { label: 'Move to', icon: 'tree-structure', hue: 'sky', items: [{ label: 'Archive', icon: 'archive' }, { label: 'Shared', icon: 'users' }] },
+  { label: 'Version history', icon: 'timer', disabled: true },
+  { type: 'separator' }, { label: 'Delete', icon: 'trash', danger: true, shortcut: 'Del' }];
+const App = () => h(N.Backdrop, { style: { height: '100%' } }, h(N.ContextMenu, { items, label: 'File', defaultOpen: { x: 40, y: 34, path: [5, 2, 0] }, style: { height: '100%', display: 'grid', placeItems: 'end center', padding: 24 } }, h('p', { className: 'text-caption nc-muted' }, 'Right-click anywhere to open the menu again.')));
+ReactDOM.createRoot(document.getElementById('root')).render(h(App));
+</script></body></html>

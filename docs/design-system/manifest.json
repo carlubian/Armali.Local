@@ -1,0 +1,236 @@
+{
+  "manifestVersion": 3,
+  "name": "Nacre",
+  "namespace": "Nacre",
+  "files": [
+    "components/AppFrame/README.md",
+    "components/Avatar/README.md",
+    "components/Backdrop/README.md",
+    "components/Button/README.md",
+    "components/Calendar/README.md",
+    "components/Checkbox/README.md",
+    "components/ContextMenu/README.md",
+    "components/DataTable/README.md",
+    "components/Dialog/README.md",
+    "components/Dot/README.md",
+    "components/Icon/README.md",
+    "components/IconButton/README.md",
+    "components/IconTile/README.md",
+    "components/Launcher/README.md",
+    "components/MarkdownEditor/README.md",
+    "components/MarkdownView/README.md",
+    "components/NavFrame/README.md",
+    "components/ObjectCard/README.md",
+    "components/Pagination/README.md",
+    "components/Pill/README.md",
+    "components/Progress/README.md",
+    "components/Ribbon/README.md",
+    "components/Segmented/README.md",
+    "components/Select/README.md",
+    "components/StatusBar/README.md",
+    "components/Switch/README.md",
+    "components/Tag/README.md",
+    "components/TextField/README.md",
+    "components/Toast/README.md",
+    "components/Tooltip/README.md",
+    "components/TopBar/README.md",
+    "components/TreeView/README.md",
+    "components/Window/README.md",
+    "components/Workspace/README.md",
+    "components/bundle.css",
+    "components/bundle.js",
+    "components/index.d.ts",
+    "fonts/OFL-JetBrainsMono.txt",
+    "fonts/OFL.txt",
+    "fonts/jetbrains-mono-latin-ext-wght-normal.woff2",
+    "fonts/jetbrains-mono-latin-wght-normal.woff2",
+    "fonts/onest-latin-ext-wght-normal.woff2",
+    "fonts/onest-latin-wght-normal.woff2",
+    "tokens.css"
+  ],
+  "libraries": [
+    {
+      "name": "react",
+      "version": "18",
+      "global": "React"
+    },
+    {
+      "name": "react-dom",
+      "version": "18",
+      "global": "ReactDOM"
+    }
+  ],
+  "components": [
+    {
+      "name": "Workspace",
+      "group": "Example",
+      "summary": "A complete application screen that shows how the frame components fit together."
+    },
+    {
+      "name": "AppFrame",
+      "group": "Frame",
+      "summary": "The skeleton of every page: fixed bars at the top and bottom, and one main element that fills the rest."
+    },
+    {
+      "name": "NavFrame",
+      "group": "Frame",
+      "summary": "An AppFrame with the aside on the left and the main element on the right, for apps where people pick on the left and work on the right."
+    },
+    {
+      "name": "TreeView",
+      "group": "Frame",
+      "summary": "Navigates a hierarchy: branches open and close, leaves are selected."
+    },
+    {
+      "name": "Calendar",
+      "group": "Data and feedback",
+      "summary": "A month of days, each with three marks that can be switched on and off, and a daily note."
+    },
+    {
+      "name": "MarkdownEditor",
+      "group": "Documents",
+      "summary": "Edits Markdown as plain text: the symbols stay visible and nothing is rendered."
+    },
+    {
+      "name": "MarkdownView",
+      "group": "Documents",
+      "summary": "Shows Markdown rendered and read-only."
+    },
+    {
+      "name": "Ribbon",
+      "group": "Frame",
+      "summary": "The main command surface: tabs of labelled groups holding large and small commands."
+    },
+    {
+      "name": "Launcher",
+      "group": "Frame",
+      "summary": "A full-page view of every app, opened from the top bar."
+    },
+    {
+      "name": "TopBar",
+      "group": "Frame",
+      "summary": "The horizontal bar at the top of every app: launcher button, identity, pages, and whatever goes at the end."
+    },
+    {
+      "name": "Window",
+      "group": "Frame",
+      "summary": "A glass panel with a title bar; the container for every block of content on the desktop."
+    },
+    {
+      "name": "Dialog",
+      "group": "Frame",
+      "summary": "A modal window for one decision or a short form."
+    },
+    {
+      "name": "ContextMenu",
+      "group": "Frame",
+      "summary": "A right-click menu with nested submenus, quick actions, checks and shortcuts."
+    },
+    {
+      "name": "StatusBar",
+      "group": "Frame",
+      "summary": "A thin bar at the bottom for passive facts: counts, selection, sync."
+    },
+    {
+      "name": "Backdrop",
+      "group": "Foundations",
+      "summary": "The page root: paints ground, the two curtains of the aurora and a fine grain that hides banding."
+    },
+    {
+      "name": "Button",
+      "group": "Controls",
+      "summary": "Triggers an action."
+    },
+    {
+      "name": "IconButton",
+      "group": "Controls",
+      "summary": "A button with only an icon, for well-known actions in tight places."
+    },
+    {
+      "name": "TextField",
+      "group": "Controls",
+      "summary": "A single-line input with label, hint and error."
+    },
+    {
+      "name": "Select",
+      "group": "Controls",
+      "summary": "Chooses one option from a short list, using the system menu."
+    },
+    {
+      "name": "Checkbox",
+      "group": "Controls",
+      "summary": "Selects any number of items, or accepts one statement."
+    },
+    {
+      "name": "Switch",
+      "group": "Controls",
+      "summary": "Turns a setting on or off with immediate effect."
+    },
+    {
+      "name": "Segmented",
+      "group": "Controls",
+      "summary": "Switches between two to four views of the same content."
+    },
+    {
+      "name": "Icon",
+      "group": "Marks",
+      "summary": "A Phosphor icon by name: two-tone from 22px up, regular below."
+    },
+    {
+      "name": "IconTile",
+      "group": "Marks",
+      "summary": "An icon on a tinted, glassy tile; the face of an app, a window or an object."
+    },
+    {
+      "name": "Pill",
+      "group": "Marks",
+      "summary": "Shows the status of an object in one or two words."
+    },
+    {
+      "name": "Tag",
+      "group": "Marks",
+      "summary": "Labels an object with a category chosen by people."
+    },
+    {
+      "name": "Dot",
+      "group": "Marks",
+      "summary": "The smallest status mark, and the only circle in the system."
+    },
+    {
+      "name": "Avatar",
+      "group": "Marks",
+      "summary": "A person, as initials on a rounded square."
+    },
+    {
+      "name": "ObjectCard",
+      "group": "Data and feedback",
+      "summary": "One object (a project, a trip, an order) with a large icon, a title and its state."
+    },
+    {
+      "name": "DataTable",
+      "group": "Data and feedback",
+      "summary": "Rows of records with selection, sorting and a row context menu."
+    },
+    {
+      "name": "Pagination",
+      "group": "Data and feedback",
+      "summary": "Moves through the pages of a long list and says where you are."
+    },
+    {
+      "name": "Progress",
+      "group": "Data and feedback",
+      "summary": "How much of something known is done."
+    },
+    {
+      "name": "Toast",
+      "group": "Data and feedback",
+      "summary": "A brief message about something that has just happened."
+    },
+    {
+      "name": "Tooltip",
+      "group": "Data and feedback",
+      "summary": "Names an icon-only control and shows its shortcut."
+    }
+  ],
+  "assetGroups": []
+}

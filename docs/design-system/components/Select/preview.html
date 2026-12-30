@@ -1,0 +1,10 @@
+<!-- @dsCard group="Controls" height=120 -->
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Select</title>
+<style>html,body,#root{height:100%;margin:0}.stage{min-height:100%;padding:24px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;align-content:center}</style></head>
+<body><div id="root"></div>
+<script>
+const h = React.createElement, { useState } = React, N = window.Nacre;
+function App() { const [v, set] = useState('mid'); return h(N.Backdrop, { style: { height: '100%' } }, h('div', { className: 'stage' }, h(N.Select, { label: 'Priority', value: v, onChange: set, style: { width: 260 }, options: [{ value: 'low', label: 'Low', icon: 'flag', hue: 'sky' }, { value: 'mid', label: 'Normal', icon: 'flag', hue: 'mint' }, { value: 'high', label: 'High', icon: 'flag', hue: 'coral' }] }))); }
+ReactDOM.createRoot(document.getElementById('root')).render(h(App));
+</script></body></html>

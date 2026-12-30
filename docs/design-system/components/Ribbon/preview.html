@@ -1,0 +1,24 @@
+<!-- @dsCard group="Frame" height=240 width=900 subtitle="Command surface with tabs, groups, menus and a contextual tab" -->
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Ribbon</title>
+<style>html,body,#root{height:100%;margin:0}.stage{min-height:100%;padding:24px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;align-content:center}</style></head>
+<body><div id="root"></div>
+<script>
+const h = React.createElement, { useState } = React, N = window.Nacre;
+function App() {
+  const [b, setB] = useState(true), [a, setA] = useState('left');
+  const tabs = [
+    { id: 'home', label: 'Home', groups: [
+      { label: 'Clipboard', items: [{ label: 'Paste', icon: 'clipboard-text', hue: 'apricot', shortcut: 'Ctrl V', menu: [{ label: 'Paste', icon: 'clipboard-text' }, { label: 'Paste as plain text', icon: 'text-align-left' }] }, { kind: 'stack', items: [{ label: 'Cut', icon: 'scissors' }, { label: 'Copy', icon: 'copy' }, { label: 'Format', icon: 'paint-brush' }] }] },
+      { label: 'Records', items: [{ label: 'New', icon: 'plus-circle', hue: 'mint' }, { label: 'Duplicate', icon: 'files', hue: 'sky' }, { label: 'Delete', icon: 'trash', hue: 'coral', disabled: true }] },
+      { label: 'Text', items: [{ kind: 'stack', items: [{ label: 'Bold', icon: 'text-b', pressed: b, onSelect: () => setB(!b) }, { label: 'Italic', icon: 'text-italic', pressed: false }, { label: 'Align', icon: 'text-align-left' }] }] },
+      { label: 'Organise', items: [{ label: 'Tag', icon: 'tag', hue: 'orchid', menu: [{ label: 'Home', checked: true, hue: 'mint' }, { label: 'Work', checked: false }, { label: 'Travel', checked: false }] }, { label: 'Move to', icon: 'folder-open', hue: 'butter' }] },
+      { label: 'View', items: [{ kind: 'custom', render: () => h(N.Segmented, { label: 'Density', value: a, onChange: setA, options: [{ value: 'left', label: 'Cosy' }, { value: 'right', label: 'Dense' }] }) }] } ] },
+    { id: 'insert', label: 'Insert', groups: [{ label: 'Media', items: [{ label: 'Picture', icon: 'image', hue: 'sky' }, { label: 'Table', icon: 'table', hue: 'mint' }, { label: 'Chart', icon: 'chart-bar', hue: 'iris' }] }] },
+    { id: 'share', label: 'Share', groups: [{ label: 'Send', items: [{ label: 'Link', icon: 'link', hue: 'sky' }, { label: 'Email', icon: 'envelope-simple', hue: 'orchid' }] }] },
+    { id: 'pic', label: 'Picture tools', hue: 'orchid', contextual: true, groups: [{ label: 'Adjust', items: [{ label: 'Colour', icon: 'palette', hue: 'orchid' }, { label: 'Levels', icon: 'sliders-horizontal', hue: 'butter' }] }] },
+  ];
+  return h(N.Backdrop, { style: { height: '100%' } }, h('div', { className: 'nc-chrome nc-glass-bar' }, h(N.TopBar, { app: { name: 'Library', icon: 'book-open-text', hue: 'orchid' }, end: h(N.Avatar, { name: 'Elena Vidal' }) }), h(N.Ribbon, { tabs, start: h(N.IconButton, { size: 'sm', icon: 'arrow-u-up-left', label: 'Undo', shortcut: 'Ctrl Z' }) })));
+}
+ReactDOM.createRoot(document.getElementById('root')).render(h(App));
+</script></body></html>

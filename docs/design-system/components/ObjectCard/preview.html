@@ -1,0 +1,11 @@
+<!-- @dsCard group="Data and feedback" height=170 -->
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>ObjectCard</title>
+<style>html,body,#root{height:100%;margin:0}.stage{min-height:100%;padding:24px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;align-content:center}</style></head>
+<body><div id="root"></div>
+<script>
+const h = React.createElement, { useState } = React, N = window.Nacre;
+function App() { const [s, set] = useState('a'); const c = [['a', 'kanban', 'iris', 'Kitchen refit', '14 tasks, due 28 Feb', h(N.Pill, { hue: 'sky', icon: 'hammer' }, 'In progress')], ['b', 'airplane-tilt', 'sky', 'Lisbon in May', '6 tasks, due 2 May', h(N.Pill, { hue: 'butter', icon: 'clock' }, 'Waiting')]];
+  return h(N.Backdrop, { style: { height: '100%' } }, h('div', { className: 'stage' }, c.map(([id, i, u, t, m, p]) => h('div', { key: id, style: { flex: '1 1 260px' } }, h(N.ObjectCard, { icon: i, hue: u, title: t, meta: m, pills: p, selected: s === id, onClick: () => set(id) }))))); }
+ReactDOM.createRoot(document.getElementById('root')).render(h(App));
+</script></body></html>

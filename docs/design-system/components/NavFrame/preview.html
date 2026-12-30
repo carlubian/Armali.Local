@@ -1,0 +1,35 @@
+<!-- @dsCard group="Frame" height=760 width=1280 subtitle="AppFrame with a full-height aside on the left" -->
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>NavFrame</title>
+<style>html,body,#root{height:100%;margin:0}.stage{min-height:100%;padding:24px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;align-content:center}</style></head>
+<body><div id="root"></div>
+<script>
+const h = React.createElement, { useState } = React, N = window.Nacre;
+const names = [['lumbre', 'Casa Lumbre'], ['norte', 'Estudio Norte'], ['aldaba', 'Hotel Aldaba'], ['solana', 'Iker Solana'], ['ferrer', 'Marta Ferrer'], ['campos', 'Nuria Campos'], ['brisa', 'Taller Brisa']];
+const folder = (id, label, more) => ({ id, label, icon: 'folder', iconOpen: 'folder-open', hue: 'butter', ...more });
+const leaf = (id, label, icon, hue, meta) => ({ id, label, icon, hue, meta });
+const tree = [
+  folder('customers', 'Customers', { items: names.map(([k, n], i) => ({ id: k, label: n, icon: 'user', hue: 'orchid', kind: 'customer', items: [leaf(k + '-d', 'Drawings', 'ruler', 'iris', 12 + i), leaf(k + '-p', 'Photos', 'images', 'sky', 24 + i * 3), folder(k + '-y', 'Invoices', { items: [leaf(k + '-26', '2026', 'receipt', 'apricot', 9 + i), leaf(k + '-25', '2025', 'receipt', 'apricot', 14 + i)] })] })) }),
+  folder('workshop', 'Workshop', { items: [leaf('w-t', 'Templates', 'file-text', 'sky', 31), leaf('w-s', 'Suppliers', 'truck', 'mint', 18), leaf('w-m', 'Machine manuals', 'wrench', 'butter', 11)] }),
+  { id: 'readme', label: 'House rules', menu: null, meta: 1 },
+  { id: 'archive', label: 'Archive', icon: 'lock-simple', items: [], disabled: true, menu: [{ label: 'Ask for access', icon: 'key' }] },
+];
+const menuFor = n => n.kind === 'customer' ? [{ label: 'New order', icon: 'plus-circle', hue: 'mint' }, { label: 'Send email', icon: 'envelope-simple', hue: 'orchid' }, { type: 'separator' }, { label: 'Open contact', icon: 'user' }]
+  : n.items ? [{ label: 'New folder', icon: 'folder', hue: 'butter' }, { label: 'Rename', icon: 'pencil-simple', shortcut: 'F2' }, { label: 'Sort by', icon: 'sort-ascending', items: [{ label: 'Name', radio: true, checked: true }, { label: 'Date', radio: true, checked: false }] }]
+  : [{ label: 'Export all', icon: 'export', items: [{ label: 'ZIP', icon: 'package' }, { label: 'PDF', icon: 'file-text' }] }, { label: 'Share', icon: 'share-network' }, { type: 'separator' }, { label: 'Delete', icon: 'trash', danger: true }];
+const branches = l => l.flatMap(n => n.items && !n.disabled ? [n.id, ...branches(n.items)] : []);
+const find = (l, id) => l.reduce((a, n) => a || (n.id === id ? n : n.items && find(n.items, id)), null);
+const what = ['Front view', 'Side view', 'Joint detail', 'Cut list', 'Finish notes', 'Delivery note', 'Signed copy'];
+function App() {
+  const [sel, setSel] = useState('lumbre-p'), [open, setOpen] = useState(['customers', 'lumbre', 'aldaba', 'workshop']), [nav, setNav] = useState(true), [rows, setRows] = useState([]);
+  const cur = find(tree, sel), owner = names.find(n => sel.startsWith(n[0] + '-')), files = Array.from({ length: cur.meta }, (_, i) => ({ id: i, name: what[i % 7] + ' ' + (i + 1), by: ['Elena Vidal', 'Iker Solana'][i % 2], size: 120 + i * 37 % 900 }));
+  const tabs = [{ id: 'home', label: 'Home', groups: [{ label: 'File', items: [{ label: 'Upload', icon: 'upload-simple', hue: 'mint' }, { label: 'New folder', icon: 'folder', hue: 'butter' }, { kind: 'stack', items: [{ label: 'Rename', icon: 'pencil-simple' }, { label: 'Share', icon: 'share-network' }, { label: 'Delete', icon: 'trash', hue: 'coral' }] }] }, { label: 'View', items: [{ label: 'Folders', icon: 'sidebar-simple', hue: 'sky', pressed: nav, onSelect: () => setNav(!nav) }] }] }];
+  const all = branches(tree);
+  return h(N.NavFrame, { topBar: h(N.TopBar, { app: { name: 'Files', icon: 'folder', hue: 'butter' }, end: h(N.Avatar, { name: 'Elena Vidal' }) }), ribbon: h(N.Ribbon, { tabs }),
+    statusBar: h(N.StatusBar, null, h('span', null, files.length + ' files'), h('span', null, rows.length + ' selected')), asideOpen: nav, asideLabel: 'Folders',
+    aside: h(N.Window, { icon: 'tree-structure', hue: 'butter', title: 'Folders', flush: true, actions: [h(N.IconButton, { key: 1, size: 'sm', icon: 'arrows-out-line-vertical', label: 'Expand all', onClick: () => setOpen(all) }), h(N.IconButton, { key: 2, size: 'sm', icon: 'arrows-in-line-vertical', label: 'Collapse all', onClick: () => setOpen([]) })] },
+      h(N.TreeView, { label: 'Folders', items: tree, selected: sel, onSelect: n => { setSel(n.id); setRows([]); if (innerWidth <= 720) setNav(false); }, expanded: open, onExpandedChange: setOpen, menu: menuFor })) },
+    h(N.Window, { icon: cur.icon || 'file-text', hue: cur.hue, title: cur.label, meta: (owner ? owner[1] + ', ' : '') + files.length + ' files', active: true, flush: true }, h(N.DataTable, { label: cur.label, rows: files, resetKey: sel, selected: rows, onSelect: setRows, columns: [{ key: 'name', label: 'Name' }, { key: 'by', label: 'Added by' }, { key: 'size', label: 'Size', align: 'end', render: f => f.size + ' KB' }] })));
+}
+ReactDOM.createRoot(document.getElementById('root')).render(h(App));
+</script></body></html>

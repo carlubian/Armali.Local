@@ -1,0 +1,172 @@
+/* Nacre — generated from tokens.json */
+:root, [data-theme="dusk"] {
+  --ground: #171b22; /* Page base behind the aurora, and the opaque fallback behind everything. The darkest large area; never pure black. */
+  --surface-panel: #242a35; /* Opaque stand-in for `glass-panel` when transparency is reduced or unsupported. */
+  --surface-raised: #2b323f; /* Opaque stand-in for `glass-raised`; also the fill of sticky table headers. */
+  --glass-bar: rgba(24,29,37,0.60); /* Top bar, ribbon, status bar. Always with `blur-bar` behind it. */
+  --glass-panel: rgba(31,37,47,0.66); /* Windows and object cards. Always with `blur-panel` behind it. */
+  --glass-raised: rgba(41,48,61,0.86); /* Menus, dialogs, tooltips, toasts: anything floating above a panel. Denser than `glass-panel` so text stays readable over other text. */
+  --well: rgba(15,18,24,0.40); /* Recessed areas inside a panel: inputs, tables, segmented tracks. */
+  --veil: rgba(18,22,29,0.58); /* Scrim behind dialogs and the launcher. */
+  --fill: rgba(224,233,246,0.08); /* Resting fill of secondary buttons and neutral tags on glass. */
+  --fill-hover: rgba(224,233,246,0.13); /* Hover fill for rows, quiet buttons, menu items and secondary buttons. */
+  --edge: rgba(224,233,246,0.11); /* Decorative hairline around glass and between rows. Never the sole edge of a control. */
+  --edge-light: rgba(236,243,252,0.22); /* One-pixel highlight on the top edge of glass, as if lit from above. */
+  --edge-control: #8f9cb0; /* Outline of inputs, checkboxes and switches; at least 3:1 on `glass-panel`, `glass-raised` and `well`. */
+  --ink: #e8ecf3; /* Primary text and line icons on `ground` and every glass or surface token. The lightest neutral; never pure white. */
+  --ink-muted: #b2bccb; /* Secondary text, captions, metadata and group labels on `ground` and every glass or surface token, hovered or not. Not on a `-wash`: use `ink` there. */
+  --ink-disabled: #7e899a; /* Disabled labels and icons only; below 4.5:1 on purpose, so never for text people need to read. */
+  --on-pastel: #1c222b; /* Text and icons on a solid pastel fill. */
+  --focus: #d3ebf7; /* Keyboard focus ring: 2px solid with a 2px gap. Reserved for focus. */
+  --mint: #9ed6c3; /* Primary hue: the main action, selection, progress and on-states. Also the success status, always with a check icon or a word. Text or icon on `ground` and every glass token; as a solid fill it takes `on-pastel`. */
+  --sky: #9ec9e4; /* Information status, links and time-based objects such as calendars. Text or icon on `ground` and every glass token; as a solid fill it takes `on-pastel`. */
+  --iris: #b3b9ea; /* Planning objects: projects, roadmaps, boards. Text or icon on `ground` and every glass token; as a solid fill it takes `on-pastel`. */
+  --orchid: #dfb0d6; /* People objects: contacts, teams, comments. Text or icon on `ground` and every glass token; as a solid fill it takes `on-pastel`. */
+  --coral: #f2ada5; /* Danger status and destructive actions. Do not use it as a decorative app hue beside a destructive button. Text or icon on `ground` and every glass token; as a solid fill it takes `on-pastel`. */
+  --apricot: #efc299; /* Money and orders: invoices, budgets, purchases. Text or icon on `ground` and every glass token; as a solid fill it takes `on-pastel`. */
+  --butter: #e6d798; /* Warning status, notes and files. The status always with an icon or a word. Text or icon on `ground` and every glass token; as a solid fill it takes `on-pastel`. */
+  --mint-wash: rgba(158,214,195,0.14); /* Tinted fill for pills, icon tiles and selected rows in mint; carries `ink` or `mint` on top. */
+  --sky-wash: rgba(158,201,228,0.14); /* Tinted fill for pills, icon tiles and selected rows in sky; carries `ink` or `sky` on top. */
+  --iris-wash: rgba(179,185,234,0.14); /* Tinted fill for pills, icon tiles and selected rows in iris; carries `ink` or `iris` on top. */
+  --orchid-wash: rgba(223,176,214,0.14); /* Tinted fill for pills, icon tiles and selected rows in orchid; carries `ink` or `orchid` on top. */
+  --coral-wash: rgba(242,173,165,0.14); /* Tinted fill for pills, icon tiles and selected rows in coral; carries `ink` or `coral` on top. */
+  --apricot-wash: rgba(239,194,153,0.14); /* Tinted fill for pills, icon tiles and selected rows in apricot; carries `ink` or `apricot` on top. */
+  --butter-wash: rgba(230,215,152,0.14); /* Tinted fill for pills, icon tiles and selected rows in butter; carries `ink` or `butter` on top. */
+  --aurora-1: #2f6a64; /* Teal light in both curtains. Backdrop only: a stop in the gradient that runs along each curtain. Never a component fill. */
+  --aurora-2: #5c4a76; /* Plum light, right of centre. Backdrop only: a stop in the gradient that runs along each curtain. Never a component fill. */
+  --aurora-3: #7a5250; /* Clay-rose light, towards the right end. Backdrop only: a stop in the gradient that runs along each curtain. Never a component fill. */
+  --aurora-4: #33557c; /* Blue light, between the teal stretches. Backdrop only: a stop in the gradient that runs along each curtain. Never a component fill. */
+  --shadow-control: 0 1px 2px rgba(10,13,18,0.35); /* Buttons, switch thumbs, selected segments. */
+  --shadow-panel: 0 2px 6px rgba(10,13,18,0.22), 0 14px 36px rgba(10,13,18,0.30); /* Windows, object cards. */
+  --shadow-float: 0 4px 12px rgba(10,13,18,0.30), 0 28px 70px rgba(10,13,18,0.50); /* Menus, dialogs, toasts. */
+  --halo: 0 4px 22px rgba(158,214,195,0.26); /* The primary button. One per view. */
+}
+:root {
+  --space-1: 4px; /* Icon-to-label gap in small controls; gap between ribbon items. */
+  --space-2: 8px; /* Inside controls; gap between adjacent buttons. */
+  --space-3: 12px; /* Gap between windows on the desktop; padding of menus' headings. */
+  --space-4: 16px; /* Window and dialog padding. */
+  --space-5: 24px; /* Between sections inside a window. */
+  --space-6: 32px; /* Launcher tile gap. */
+  --space-7: 48px; /* Launcher margins and empty-state padding. */
+  --radius-xs: 5px; /* Checkboxes, keyboard hints, progress bars. */
+  --radius-sm: 8px; /* Pills, tags, menu items, small buttons, switch tracks. */
+  --radius-md: 11px; /* Buttons, inputs, avatars, small icon tiles. */
+  --radius-lg: 16px; /* Windows, menus, object cards. */
+  --radius-xl: 22px; /* Dialogs and launcher icon tiles. */
+  --control-sm: 28px; /* Small buttons, title bar controls, toolbar icon buttons. */
+  --control-md: 34px; /* Buttons, inputs, selects. */
+  --row: 36px; /* Table rows. */
+  --titlebar: 42px; /* Title bar of windows and dialogs. */
+  --topbar: 52px; /* The application top bar. */
+  --statusbar: 28px; /* The application status bar. */
+  --blur-bar: 20px; /* With `glass-bar`. */
+  --blur-panel: 30px; /* With `glass-panel`. */
+  --blur-raised: 40px; /* With `glass-raised`. */
+  --font-sans: Onest, "Segoe UI Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", ui-monospace, monospace;
+  --text-text-display: 600 34px/40px var(--font-sans); /* Launcher greeting and empty screens. One per view. */
+  --text-text-title: 600 22px/28px var(--font-sans); /* Page and dialog-level headings. */
+  --text-text-heading: 600 16px/22px var(--font-sans); /* Section headings inside a window. */
+  --text-text-body: 400 14px/20px var(--font-sans); /* Default text, inputs, table cells. */
+  --text-text-strong: 600 14px/20px var(--font-sans); /* Buttons, title bars, the first column of a table. */
+  --text-text-label: 500 13px/18px var(--font-sans); /* Menu items, ribbon commands, pills, form labels. */
+  --text-text-caption: 500 12px/16px var(--font-sans); /* Metadata, ribbon group names, status bar. The smallest size in the system. */
+  --text-text-prose: 400 16px/27px var(--font-sans); /* Running text people read at length, as in `MarkdownView`. */
+  --text-text-source: 400 14px/24px var(--font-mono); /* Plain text being edited, as in `MarkdownEditor`, and code. */
+}
+.text-display {
+  font-family: var(--font-sans);
+  font-size: 34px;
+  line-height: 40px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.text-title {
+  font-family: var(--font-sans);
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.text-heading {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.text-body {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.text-strong {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.text-label {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.text-caption {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.text-prose {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 27px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.text-source {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  line-height: 24px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+@font-face {
+  font-family: "Onest";
+  src: url("fonts/onest-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0, U+D, U+20-7E, U+A0-FF, U+131, U+152-153, U+2C6, U+2DA, U+2DC, U+300-304, U+308-309, U+323, U+2002, U+2009, U+200B, U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026, U+2039-203A, U+2044, U+20AC, U+2122, U+2191, U+2193, U+2212, U+FEFF;
+}
+@font-face {
+  font-family: "Onest";
+  src: url("fonts/onest-latin-ext-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+100-107, U+10A-113, U+116-11B, U+11E-123, U+126-12B, U+12E-130, U+132-133, U+136-13E, U+141-148, U+14A-14B, U+150-151, U+154-155, U+158-15B, U+15E-16B, U+16E-17E, U+218-21B, U+20B9-20BA, U+20BD;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("fonts/jetbrains-mono-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 800;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0, U+D, U+20-7E, U+A0-FF, U+131, U+152-153, U+2C6, U+2DA, U+2DC, U+300-304, U+308-309, U+323, U+2002, U+2009, U+200B, U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026, U+2039-203A, U+2044, U+20AC, U+2122, U+2191, U+2193, U+2212, U+FEFF;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("fonts/jetbrains-mono-latin-ext-wght-normal.woff2") format("woff2");
+  font-weight: 100 800;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+100-107, U+10A-113, U+116-11B, U+11E-123, U+126-12B, U+12E-130, U+132-133, U+136-13E, U+141-148, U+14A-14B, U+150-151, U+154-155, U+158-15B, U+15E-16B, U+16E-17E, U+218-21B, U+20B9-20BA, U+20BD;
+}

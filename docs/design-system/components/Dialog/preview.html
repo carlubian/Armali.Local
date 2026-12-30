@@ -1,0 +1,13 @@
+<!-- @dsCard group="Frame" height=400 -->
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Dialog</title>
+<style>html,body,#root{height:100%;margin:0}.stage{min-height:100%;padding:24px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;align-content:center}</style></head>
+<body><div id="root"></div>
+<script>
+const h = React.createElement, { useState } = React, N = window.Nacre;
+function App() { const [w, setW] = useState('home');
+  return h(N.Backdrop, { style: { height: '100%' } }, h(N.Dialog, { open: true, contained: true, icon: 'folder', hue: 'butter', title: 'New folder', onClose: () => {}, draggable: false,
+    footer: [h(N.Button, { key: 1, variant: 'quiet' }, 'Cancel'), h(N.Button, { key: 2, variant: 'primary' }, 'Create folder')] },
+    h('div', { style: { display: 'grid', gap: 16 } }, h(N.TextField, { label: 'Name', defaultValue: 'Kitchen refit' }), h(N.Select, { label: 'Location', value: w, onChange: setW, options: [{ value: 'home', label: 'Home', icon: 'house', hue: 'mint' }, { value: 'work', label: 'Work', icon: 'package', hue: 'apricot' }] }), h(N.Switch, { label: 'Share with the household', defaultChecked: true })))); }
+ReactDOM.createRoot(document.getElementById('root')).render(h(App));
+</script></body></html>

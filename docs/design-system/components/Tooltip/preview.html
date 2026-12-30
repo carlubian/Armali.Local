@@ -1,0 +1,10 @@
+<!-- @dsCard group="Data and feedback" height=96 -->
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Tooltip</title>
+<style>html,body,#root{height:100%;margin:0}.stage{min-height:100%;padding:24px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;align-content:center}</style></head>
+<body><div id="root"></div>
+<script>
+const h = React.createElement, { useState } = React, N = window.Nacre;
+const App = () => h(N.Backdrop, { style: { height: '100%' } }, h('div', { style: { padding: '14px 60px' } }, h(N.Tooltip, { label: 'Redo', shortcut: 'Ctrl Y', open: true }, h(N.Button, { icon: 'arrow-u-up-right' }, 'Redo'))));
+ReactDOM.createRoot(document.getElementById('root')).render(h(App));
+</script></body></html>

@@ -1,0 +1,17 @@
+<!-- @dsCard group="Data and feedback" height=780 width=1180 subtitle="One month, three marks per day and a daily note" -->
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Calendar</title>
+<style>html,body,#root{height:100%;margin:0}.stage{min-height:100%;padding:24px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;align-content:center}</style></head>
+<body><div id="root"></div>
+<script>
+const h = React.createElement, { useState } = React, N = window.Nacre;
+// sample days around today, so the example always has something to show
+const now = new Date(), d = n => { const x = new Date(now.getFullYear(), now.getMonth(), n); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+const start = { [d(3)]: { remote: true }, [d(5)]: { remote: true, note: 'Llega el paquete por la mañana' }, [d(9)]: { away: true, note: 'Tren a las 8:15.\nReunión en Bilbao' }, [d(10)]: { away: true }, [d(11)]: { rest: true, away: true, note: 'Escapada' }, [d(17)]: { remote: true, away: true }, [d(23)]: { rest: true }, [d(24)]: { remote: true } };
+function App() {
+  const [days, setDays] = useState(start);
+  return h(N.AppFrame, { topBar: h(N.TopBar, { app: { name: 'Calendario', icon: 'calendar-dots', hue: 'sky' }, end: h(N.Avatar, { name: 'Elena Vidal' }) }) },
+    h(N.Window, { icon: 'calendar-dots', hue: 'sky', title: 'Mis días', active: true, flush: true }, h(N.Calendar, { locale: 'es-ES', days, onDayChange: (day, change) => setDays(o => ({ ...o, [day]: { ...o[day], ...change } })) })));
+}
+ReactDOM.createRoot(document.getElementById('root')).render(h(App));
+</script></body></html>

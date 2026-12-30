@@ -1,0 +1,13 @@
+<!-- @dsCard group="Controls" height=170 -->
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Button</title>
+<style>html,body,#root{height:100%;margin:0}.stage{min-height:100%;padding:24px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;align-content:center}</style></head>
+<body><div id="root"></div>
+<script>
+const h = React.createElement, { useState } = React, N = window.Nacre;
+const m = [{ label: 'Save and close', icon: 'check' }, { label: 'Save a copy', icon: 'copy' }];
+const App = () => h(N.Backdrop, { style: { height: '100%' } }, h('div', { className: 'stage' },
+  h(N.Button, { variant: 'primary', icon: 'plus' }, 'New project'), h(N.Button, { icon: 'export' }, 'Export'), h(N.Button, { variant: 'quiet' }, 'Cancel'), h(N.Button, { variant: 'danger', icon: 'trash' }, 'Delete'), h(N.Button, { disabled: true }, 'Archive'),
+  h(N.Button, { menu: m, icon: 'funnel' }, 'Filter'), h(N.SplitButton, { variant: 'primary', menu: m }, 'Save'), h(N.Button, { size: 'sm', icon: 'tag' }, 'Tag'), h(N.Button, { icon: 'star', pressed: true }, 'Starred')));
+ReactDOM.createRoot(document.getElementById('root')).render(h(App));
+</script></body></html>

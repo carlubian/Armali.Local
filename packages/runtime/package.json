@@ -1,0 +1,32 @@
+{
+  "name": "@armali/runtime",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/contract.ts",
+      "default": "./src/contract.ts"
+    },
+    "./client": {
+      "types": "./src/client.ts",
+      "default": "./src/client.ts"
+    },
+    "./vite": {
+      "types": "./src/vite-bridge.ts",
+      "default": "./src/vite-bridge.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@armali/workspace": "workspace:*"
+  },
+  "devDependencies": {
+    "@armali/config": "workspace:*",
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:"
+  }
+}

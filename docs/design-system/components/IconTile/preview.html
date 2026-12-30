@@ -1,0 +1,11 @@
+<!-- @dsCard group="Marks" height=150 -->
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>IconTile</title>
+<style>html,body,#root{height:100%;margin:0}.stage{min-height:100%;padding:24px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;align-content:center}</style></head>
+<body><div id="root"></div>
+<script>
+const h = React.createElement, { useState } = React, N = window.Nacre;
+const set = [['kanban', 'iris', 72], ['receipt', 'apricot', 60], ['users', 'orchid', 48], ['calendar-dots', 'sky', 48], ['list-checks', 'mint', 36], ['note-pencil', 'butter', 36], ['warning', 'coral', 26]];
+const App = () => h(N.Backdrop, { style: { height: '100%' } }, h('div', { className: 'stage', style: { gap: 20 } }, set.map(([n, u, s]) => h(N.IconTile, { key: n, name: n, hue: u, size: s, halo: s > 50 }))));
+ReactDOM.createRoot(document.getElementById('root')).render(h(App));
+</script></body></html>

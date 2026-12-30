@@ -1,0 +1,10 @@
+<!-- @dsCard group="Frame" height=64 -->
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>StatusBar</title>
+<style>html,body,#root{height:100%;margin:0}.stage{min-height:100%;padding:24px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;align-content:center}</style></head>
+<body><div id="root"></div>
+<script>
+const h = React.createElement, { useState } = React, N = window.Nacre;
+const App = () => h(N.Backdrop, { style: { height: '100%', display: 'grid', alignItems: 'end' } }, h(N.StatusBar, { end: h('span', null, h(N.Icon, { name: 'cloud-check', size: 15 }), 'Synced 09:14') }, h('span', null, '128 items'), h('span', null, '3 selected'), h('span', null, h(N.Dot, { hue: 'butter' }), '2 need review')));
+ReactDOM.createRoot(document.getElementById('root')).render(h(App));
+</script></body></html>

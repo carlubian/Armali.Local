@@ -1,0 +1,10 @@
+<!-- @dsCard group="Data and feedback" height=88 -->
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Progress</title>
+<style>html,body,#root{height:100%;margin:0}.stage{min-height:100%;padding:24px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;align-content:center}</style></head>
+<body><div id="root"></div>
+<script>
+const h = React.createElement, { useState } = React, N = window.Nacre;
+const App = () => h(N.Backdrop, { style: { height: '100%' } }, h('div', { style: { padding: 24 } }, h('p', { className: 'text-label', style: { marginBottom: 8 } }, 'Importing 640 of 1,000 contacts'), h(N.Progress, { value: 64, label: 'Import' })));
+ReactDOM.createRoot(document.getElementById('root')).render(h(App));
+</script></body></html>

@@ -1,0 +1,14 @@
+<!-- @dsCard group="Frame" height=420 width=900 subtitle="Fixed bars above and below, one main element that fills the rest" -->
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>AppFrame</title>
+<style>html,body,#root{height:100%;margin:0}.stage{min-height:100%;padding:24px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;align-content:center}</style></head>
+<body><div id="root"></div>
+<script>
+const h = React.createElement, { useState } = React, N = window.Nacre;
+const zone = (t, d) => h('div', { style: { height: '100%', display: 'grid', placeContent: 'center', textAlign: 'center', gap: 4 } }, h('p', { className: 'text-strong' }, t), h('p', { className: 'text-caption nc-muted' }, d));
+const tabs = [{ id: 'home', label: 'Home', groups: [{ label: 'Notes', items: [{ label: 'New', icon: 'plus-circle', hue: 'mint' }, { label: 'Tag', icon: 'tag', hue: 'orchid' }] }] }];
+const App = () => h(N.AppFrame, { topBar: h(N.TopBar, { app: { name: 'Notes', icon: 'note-pencil', hue: 'butter' } }), ribbon: h(N.Ribbon, { tabs }), statusBar: h(N.StatusBar, null, h('span', null, 'Status bar, always visible')), asideWidth: 230,
+  aside: h(N.Window, { icon: 'info', hue: 'sky', title: 'Aside' }, h('p', { className: 'text-caption nc-muted' }, 'As tall as its content. Scrolls by itself.')) },
+  h(N.Window, { icon: 'file-text', hue: 'butter', title: 'Main element', active: true }, zone('Takes all the height left', 'The only part of the page that scrolls')));
+ReactDOM.createRoot(document.getElementById('root')).render(h(App));
+</script></body></html>

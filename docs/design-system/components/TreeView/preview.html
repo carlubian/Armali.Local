@@ -1,0 +1,19 @@
+<!-- @dsCard group="Frame" height=400 subtitle="Branches open and close, leaves are selected, any node can have a menu" -->
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>TreeView</title>
+<style>html,body,#root{height:100%;margin:0}.stage{min-height:100%;padding:24px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;align-content:center}</style></head>
+<body><div id="root"></div>
+<script>
+const h = React.createElement, { useState } = React, N = window.Nacre;
+const items = [
+  { id: 'home', label: 'Home', icon: 'house', hue: 'mint', menu: [{ label: 'New room', icon: 'plus' }, { label: 'Share home', icon: 'share-network' }], items: [
+    { id: 'kitchen', label: 'Kitchen', icon: 'folder', iconOpen: 'folder-open', hue: 'butter', menu: [{ label: 'Rename', icon: 'pencil-simple' }, { label: 'Move to', icon: 'folder-open', items: [{ label: 'Archive', icon: 'archive' }] }], items: [{ id: 'recipes', label: 'Recipes', icon: 'book-open-text', hue: 'orchid', meta: 48 }, { id: 'shop', label: 'Shopping list', icon: 'list-checks', hue: 'mint', meta: 6, menu: [{ label: 'Clear bought items', icon: 'check' }, { label: 'Print', icon: 'printer' }] }] },
+    { id: 'garage', label: 'Garage', icon: 'folder', iconOpen: 'folder-open', hue: 'butter', items: [{ id: 'tools', label: 'Tools', icon: 'wrench' }] }] },
+  { id: 'plain', label: 'A branch without an icon', items: [{ id: 'p1', label: 'A leaf without an icon' }, { id: 'p2', label: 'A leaf that is not available', disabled: true }] },
+  { id: 'trips', label: 'Trips', icon: 'airplane-tilt', hue: 'sky', items: [{ id: 'lisbon', label: 'Lisbon in May', icon: 'calendar-dots', hue: 'sky' }] },
+];
+function App() { const [s, set] = useState('shop');
+  return h(N.Backdrop, { style: { height: '100%' } }, h('div', { style: { height: '100%', padding: 24, display: 'flex', gap: 24, alignItems: 'center' } }, h(N.Window, { icon: 'tree-structure', hue: 'mint', title: 'Places', flush: true, style: { width: 300, height: '100%' } }, h(N.TreeView, { label: 'Places', items, selected: s, onSelect: n => set(n.id), defaultExpanded: ['home', 'kitchen', 'plain'] })),
+    h('p', { className: 'text-caption nc-muted', style: { flex: 1 } }, 'Home, Kitchen and Shopping list each have their own right-click menu.'))); }
+ReactDOM.createRoot(document.getElementById('root')).render(h(App));
+</script></body></html>

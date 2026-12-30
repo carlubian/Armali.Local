@@ -1,0 +1,13 @@
+<!-- @dsCard group="Frame" height=120 width=900 -->
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>TopBar</title>
+<style>html,body,#root{height:100%;margin:0}.stage{min-height:100%;padding:24px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;align-content:center}</style></head>
+<body><div id="root"></div>
+<script>
+const h = React.createElement, { useState } = React, N = window.Nacre;
+function App() { const [p, setP] = useState('board');
+  return h(N.Backdrop, { style: { height: '100%' } }, h(N.TopBar, { app: { name: 'Projects', icon: 'kanban', hue: 'iris' }, current: p, onNavigate: setP,
+    nav: [{ id: 'board', label: 'Board', icon: 'columns' }, { id: 'plan', label: 'Timeline', icon: 'calendar-dots' }, { id: 'reports', label: 'Reports', icon: 'chart-bar', dot: 'butter' }],
+    end: [h('span', { key: 1, className: 'nc-hide-sm', style: { width: 220 } }, h(N.SearchField, { shortcut: 'Ctrl K' })), h(N.IconButton, { key: 2, icon: 'bell', label: 'Notifications' }), h(N.Avatar, { key: 3, name: 'Elena Vidal' })] })); }
+ReactDOM.createRoot(document.getElementById('root')).render(h(App));
+</script></body></html>

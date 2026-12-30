@@ -1,0 +1,67 @@
+<!-- @dsCard group="Example" height=820 width=1280 subtitle="A whole application screen" page -->
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Workspace</title>
+<style>html,body,#root{height:100%;margin:0}.stage{min-height:100%;padding:24px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;align-content:center}.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}.list{display:grid;gap:12px}.list>div{display:flex;gap:11px;align-items:center}@media(max-width:820px){.nc-aside{display:none!important}}</style></head>
+<body><div id="root"></div>
+<script>
+const h = React.createElement, { useState } = React, N = window.Nacre;
+const orders = [
+  { id: 2041, customer: 'Casa Lumbre', item: 'Oak dining table', due: '9 Jan', total: 1840, state: 'In workshop', hue: 'sky', icon: 'hammer' },
+  { id: 2040, customer: 'Marta Ferrer', item: 'Wall shelf, set of 3', due: '12 Jan', total: 390, state: 'Ready', hue: 'mint', icon: 'check-circle' },
+  { id: 2038, customer: 'Estudio Norte', item: 'Reception desk', due: '15 Jan', total: 3260, state: 'Waiting for wood', hue: 'butter', icon: 'clock' },
+  { id: 2037, customer: 'Hotel Aldaba', item: 'Bedside table × 24', due: '22 Jan', total: 6720, state: 'In workshop', hue: 'sky', icon: 'hammer' },
+  { id: 2035, customer: 'Iker Solana', item: 'Walnut bench', due: '4 Jan', total: 610, state: 'Late', hue: 'coral', icon: 'warning-circle' },
+  { id: 2033, customer: 'Casa Lumbre', item: 'Coffee table', due: '28 Jan', total: 720, state: 'Ready', hue: 'mint', icon: 'check-circle' },
+];
+// enough older orders to scroll and page
+const who = ['Marta Ferrer', 'Estudio Norte', 'Casa Lumbre', 'Nuria Campos', 'Hotel Aldaba', 'Iker Solana', 'Taller Brisa'], what = [['Floating shelf', 180], ['Oak stool', 145], ['Writing desk', 980], ['Coat rack', 210], ['Bed frame', 1320], ['Bookcase', 1150], ['Side table', 260], ['Walnut mirror', 340]];
+for (let i = 0; i < 82; i++) orders.push({ id: 2032 - i, customer: who[i * 3 % 7], item: what[i * 5 % 8][0], due: (i * 7 % 27 + 1) + ' Feb', total: what[i * 5 % 8][1], ...[orders[0], orders[1], orders[0], orders[2]].map(o => ({ state: o.state, hue: o.hue, icon: o.icon }))[i % 4] });
+const SIZE = 40;
+const apps = [
+  { label: 'Work', apps: [{ name: 'Orders', icon: 'package', hue: 'apricot', badge: '1 late' }, { name: 'Projects', icon: 'kanban', hue: 'iris' }, { name: 'Calendar', icon: 'calendar-dots', hue: 'sky' }, { name: 'Workshop', icon: 'hammer', hue: 'butter' }, { name: 'Deliveries', icon: 'truck', hue: 'mint' }] },
+  { label: 'Office', apps: [{ name: 'Invoices', icon: 'receipt', hue: 'apricot' }, { name: 'Contacts', icon: 'users', hue: 'orchid' }, { name: 'Files', icon: 'folder', hue: 'butter' }, { name: 'Notes', icon: 'note-pencil', hue: 'butter' }, { name: 'Settings', icon: 'gear-six', hue: 'iris' }] },
+];
+const eur = n => n.toLocaleString('en-GB') + ' €';
+const rowMenu = r => [
+  { type: 'quick', items: [{ label: 'Open', icon: 'folder-open' }, { label: 'Copy', icon: 'copy' }, { label: 'Print', icon: 'printer' }] },
+  { label: 'Edit order', icon: 'pencil-simple', shortcut: 'F2' },
+  { label: 'Set status', icon: 'flag', items: [{ label: 'In workshop', icon: 'hammer', hue: 'sky' }, { label: 'Waiting for wood', icon: 'clock', hue: 'butter' }, { label: 'Ready', icon: 'check-circle', hue: 'mint' }] },
+  { label: 'Send to', icon: 'share-network', items: [{ label: 'Customer', icon: 'envelope-simple' }, { label: 'Export', icon: 'export', items: [{ label: 'PDF', icon: 'file-text' }, { label: 'Spreadsheet', icon: 'table' }] }] },
+  { type: 'separator' }, { label: 'Cancel order', icon: 'x-circle', danger: true },
+];
+function App() {
+  const [sel, setSel] = useState([2041]), [sort, setSort] = useState({ key: 'id', dir: 'desc' }), [launch, setLaunch] = useState(false), [page, setPage] = useState('open'), [view, setView] = useState('table');
+  const [ask, setAsk] = useState(false), [pg, setPg] = useState(1);
+  const all = [...orders].sort((a, b) => (a[sort.key] > b[sort.key] ? 1 : -1) * (sort.dir === 'asc' ? 1 : -1)), rows = all.slice((pg - 1) * SIZE, pg * SIZE);
+  const cur = orders.find(o => o.id === sel[0]) || orders[0], none = !sel.length;
+  const tabs = [
+    { id: 'home', label: 'Home', groups: [
+      { label: 'Order', items: [{ label: 'New', icon: 'plus-circle', hue: 'mint', menu: [{ label: 'Blank order', icon: 'file-text' }, { label: 'From a quote', icon: 'receipt' }, { label: 'Repeat a past order', icon: 'arrow-u-up-right' }] }, { label: 'Edit', icon: 'pencil-simple', hue: 'sky', disabled: none }, { kind: 'stack', items: [{ label: 'Duplicate', icon: 'copy', disabled: none }, { label: 'Archive', icon: 'archive', disabled: none }, { label: 'Cancel order', icon: 'trash', hue: 'coral', disabled: none, onSelect: () => setAsk(true) }] }] },
+      { label: 'Workshop', items: [{ label: 'Schedule', icon: 'calendar-dots', hue: 'sky', disabled: none }, { label: 'Materials', icon: 'tree-structure', hue: 'butter', disabled: none }] },
+      { label: 'Send', items: [{ label: 'Invoice', icon: 'receipt', hue: 'apricot', disabled: none }, { kind: 'stack', items: [{ label: 'Email', icon: 'envelope-simple', disabled: none }, { label: 'Print', icon: 'printer', disabled: none }, { label: 'Export', icon: 'export', menu: [{ label: 'PDF', icon: 'file-text' }, { label: 'Spreadsheet', icon: 'table' }] }] }] },
+      { label: 'Find', items: [{ kind: 'stack', items: [{ label: 'Filter', icon: 'funnel', menu: [{ label: 'Late', checked: false }, { label: 'Ready', checked: true }] }, { label: 'Sort', icon: 'sort-ascending' }, { label: 'Columns', icon: 'columns' }] }] } ] },
+    { id: 'view', label: 'View', groups: [{ label: 'Layout', items: [{ label: 'Table', icon: 'table', hue: 'sky', pressed: view === 'table', onSelect: () => setView('table') }, { label: 'Cards', icon: 'squares-four', hue: 'iris', pressed: view === 'cards', onSelect: () => setView('cards') }] }, { label: 'Panels', items: [{ label: 'Details', icon: 'sidebar-simple', hue: 'mint', pressed: true }] }] },
+    { id: 'order', label: 'Order ' + cur.id, hue: 'apricot', contextual: true, groups: [{ label: 'Status', items: [{ label: 'Workshop', icon: 'hammer', hue: 'sky', pressed: cur.state === 'In workshop' }, { label: 'Waiting', icon: 'clock', hue: 'butter', pressed: cur.state.startsWith('Waiting') }, { label: 'Ready', icon: 'check-circle', hue: 'mint', pressed: cur.state === 'Ready' }] }] },
+  ];
+  const pill = o => h(N.Pill, { hue: o.hue, icon: o.icon }, o.state);
+  return h(React.Fragment, null, h(N.AppFrame, {
+    topBar: h(N.TopBar, { app: { name: 'Orders', icon: 'package', hue: 'apricot' }, onLauncher: () => setLaunch(true), launcherOpen: launch, current: page, onNavigate: setPage,
+      nav: [{ id: 'open', label: 'Open', icon: 'folder-open' }, { id: 'quotes', label: 'Quotes', icon: 'receipt', dot: 'butter' }, { id: 'done', label: 'Delivered', icon: 'truck' }],
+      end: [h('span', { key: 1, className: 'nc-hide-sm', style: { width: 240 } }, h(N.SearchField, { label: 'Search orders', shortcut: 'Ctrl K' })), h(N.IconButton, { key: 2, icon: 'bell', label: 'Notifications' }), h(N.Avatar, { key: 3, name: 'Elena Vidal' })] }),
+    ribbon: h(N.Ribbon, { tabs, end: h(N.Pill, { hue: 'mint', icon: 'cloud-check' }, 'Saved') }),
+    aside: h(React.Fragment, null,
+          h(N.Window, { icon: 'file-text', hue: 'sky', title: 'Order ' + cur.id, onClose: () => setSel([]) },
+            h('div', { style: { display: 'flex', gap: 14, alignItems: 'center' } }, h(N.IconTile, { name: 'package', hue: 'apricot', size: 60, halo: true }), h('div', { style: { minWidth: 0 } }, h('p', { className: 'text-heading' }, cur.item), h('p', { className: 'text-body nc-muted' }, cur.customer))),
+            h('div', { style: { display: 'flex', gap: 6, margin: '14px 0', flexWrap: 'wrap' } }, pill(cur), h(N.Tag, { hue: 'apricot' }, 'Oak'), h(N.Tag, { hue: 'iris' }, 'Made to measure')),
+            h('div', { className: 'text-caption', style: { display: 'flex', justifyContent: 'space-between', marginBottom: 6 } }, h('span', null, 'Workshop hours'), h('span', { className: 'nc-num nc-muted' }, '18 of 26')), h(N.Progress, { value: 18, max: 26, hue: 'sky', label: 'Workshop hours' })),
+          h(N.Window, { icon: 'truck', hue: 'mint', title: 'Deliveries', meta: 'This week' }, h('div', { className: 'list' }, [['mint', 'Marta Ferrer', 'Thu, 10:00'], ['butter', 'Iker Solana', 'To be agreed'], ['sky', 'Casa Lumbre', 'Fri, 16:30']].map(([u, a, b]) => h('div', { key: a }, h(N.Dot, { hue: u }), h('span', { className: 'nc-grow' }, a), h('span', { className: 'nc-muted text-caption nc-num' }, b)))))),
+    statusBar: h(N.StatusBar, { end: h('span', null, h(N.Icon, { name: 'cloud-check', size: 15 }), 'Synced 09:14') }, h('span', null, orders.length + ' orders'), h('span', null, sel.length + ' selected'), h('span', { className: 'nc-hide-sm' }, 'Total ' + eur(orders.reduce((a, o) => a + o.total, 0)))) },
+        h(N.Window, { icon: 'package', hue: 'apricot', title: 'Open orders', meta: orders.length + ' orders', active: true, flush: view === 'table', compactFooter: true, footer: h(N.Pagination, { page: pg, pageSize: SIZE, total: orders.length, noun: 'orders', onPage: setPg }), actions: h(N.IconButton, { size: 'sm', icon: 'dots-three', label: 'Window options', menu: [{ label: 'Refresh', icon: 'swap' }, { label: 'Pin to desktop', icon: 'push-pin' }] }) },
+          view === 'table' ? h(N.DataTable, { label: 'Open orders', rows, resetKey: pg, selected: sel, onSelect: setSel, sort, onSort: setSort, menu: rowMenu, columns: [
+            { key: 'id', label: 'No.', width: 70 }, { key: 'customer', label: 'Customer' }, { key: 'item', label: 'Piece' }, { key: 'state', label: 'Status', render: pill }, { key: 'due', label: 'Due', sortable: false }, { key: 'total', label: 'Total', align: 'end', render: o => eur(o.total) }] })
+          : h('div', { className: 'cards' }, rows.map(o => h(N.ObjectCard, { key: o.id, icon: o.icon, hue: o.hue, title: o.item, meta: o.customer + ', ' + o.due, pills: pill(o), selected: sel.includes(o.id), onClick: () => setSel([o.id]) }))))),
+    h(N.Launcher, { open: launch, onClose: () => setLaunch(false), onOpenApp: () => setLaunch(false), groups: apps }),
+    h(N.Dialog, { open: ask, onClose: () => setAsk(false), icon: 'trash', hue: 'coral', title: 'Cancel order ' + cur.id, footer: [h(N.Button, { key: 1, onClick: () => setAsk(false) }, 'Keep order'), h(N.Button, { key: 2, variant: 'danger', onClick: () => setAsk(false) }, 'Cancel order')] }, h('p', { className: 'text-body' }, cur.customer + ' will get an email saying the order is cancelled.')));
+}
+ReactDOM.createRoot(document.getElementById('root')).render(h(App));
+</script></body></html>
