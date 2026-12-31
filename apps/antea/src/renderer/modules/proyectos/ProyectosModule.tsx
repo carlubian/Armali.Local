@@ -23,6 +23,7 @@ import { ProyectoDetailView } from './ProyectoDetailView.js';
 import { ProyectosDialogs, type ProyectosDialogState } from './ProyectosDialogs.js';
 import { ProyectosTreeSidebar } from './ProyectosTreeSidebar.js';
 import { ProyectoSubpageView } from './ProyectoSubpageView.js';
+import { ProjectDocsWorkspace } from './docs/ProjectDocsWorkspace.js';
 
 type ProyectosSection = 'proyectos' | 'programas-ejes';
 
@@ -134,19 +135,15 @@ export function ProyectosModule({
     }
   }, [catalog.axes, selectedAxisId, selectedProgramId]);
 
-  // Keep selectedProjectKey valid as projects change (and exit subpage if deleted externally).
+  // Clear selectedProjectKey (and exit subpage) if the selected project no longer exists.
+  // Do not auto-select the first project on load so the project tree starts collapsed.
   useEffect(() => {
-    if (allProjects.length === 0) {
-      if (selectedProjectKey !== null) setSelectedProjectKey(null);
+    if (!selectedProjectKey) {
       if (activeSubpage !== null) setActiveSubpage(null);
       return;
     }
-    if (
-      !selectedProjectKey ||
-      !allProjects.some((proj) => getProjectKey(proj) === selectedProjectKey)
-    ) {
-      const first = allProjects[0];
-      setSelectedProjectKey(first ? getProjectKey(first) : null);
+    if (!allProjects.some((proj) => getProjectKey(proj) === selectedProjectKey)) {
+      setSelectedProjectKey(null);
       if (activeSubpage !== null) setActiveSubpage(null);
     }
   }, [allProjects, selectedProjectKey, activeSubpage]);
@@ -614,9 +611,28 @@ export function ProyectosModule({
     />
   );
 
+  const isDocsWorkspace = Boolean(
+    workspace?.exists && section === 'proyectos' && activeSubpage === 'docs' && selectedProject,
+  );
+
   return (
     <>
-      {useNavFrame ? (
+      {isDocsWorkspace && selectedProject ? (
+        <ProjectDocsWorkspace
+          key={getProjectKey(selectedProject)}
+          project={selectedProject}
+          mode={mode}
+          launcherOpen={launcherOpen}
+          sync={sync}
+          statusBar={statusBar}
+          isInitializingWorkspace={isInitializingWorkspace}
+          onOpenLauncher={onOpenLauncher}
+          onBack={() => setActiveSubpage(null)}
+          onPickWorkspace={onPickWorkspace}
+          onRefreshWorkspace={onRefreshWorkspace}
+          onNotify={setToast}
+        />
+      ) : useNavFrame ? (
         <NavFrame
           topBar={topBar}
           ribbon={ribbon}

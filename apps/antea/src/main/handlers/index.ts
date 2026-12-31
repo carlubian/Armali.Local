@@ -1,4 +1,5 @@
 import type { RpcHandlerMap } from '@armali/runtime';
+import { createDocumentsHandlers } from './documents.js';
 import { createProyectosHandlers } from './proyectos.js';
 import { createAnteaWorkspaceHandlers } from './workspace.js';
 
@@ -9,5 +10,6 @@ export function createAnteaHandlers(): RpcHandlerMap {
   return {
     ...createAnteaWorkspaceHandlers(),
     ...createProyectosHandlers(),
+    ...createDocumentsHandlers(),
   };
 }

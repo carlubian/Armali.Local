@@ -34,21 +34,18 @@ export function ProyectosTreeSidebar({
   onCopyCanonicalId,
   onDeleteProject,
 }: ProyectosTreeSidebarProps) {
-  const { treeItems, projectByNodeId, defaultExpanded, totalProjects } = useMemo(() => {
+  const { treeItems, projectByNodeId, totalProjects } = useMemo(() => {
     const map = new Map<string, AxisProjectSummary>();
-    const expanded: string[] = [];
     let count = 0;
 
     const nodes: TreeNode[] = catalog.programs.map((program) => {
       const progNodeId = `prog:${program.id}`;
-      expanded.push(progNodeId);
 
       const childAxes = catalog.axes.filter((axis) => axis.programId === program.id);
       let programProjectCount = 0;
 
       const axisNodes: TreeNode[] = childAxes.map((axis) => {
         const axisNodeId = `axis:${axis.id}`;
-        expanded.push(axisNodeId);
 
         const projects = axisProjects[axis.id] ?? [];
         programProjectCount += projects.length;
@@ -163,7 +160,6 @@ export function ProyectosTreeSidebar({
     return {
       treeItems: nodes,
       projectByNodeId: map,
-      defaultExpanded: expanded,
       totalProjects: count,
     };
   }, [
@@ -207,7 +203,6 @@ export function ProyectosTreeSidebar({
             label="Árbol de proyectos"
             items={treeItems}
             selected={selectedNodeId}
-            defaultExpanded={defaultExpanded}
             onSelect={(leaf) => {
               const project = projectByNodeId.get(String(leaf.id));
               if (project) {
