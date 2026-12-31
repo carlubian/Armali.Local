@@ -110,11 +110,18 @@ Cada fase produce un incremento funcional verificable tanto en modo navegador (`
 - Activar recarga en caliente con `chokidar` (refrescando el árbol y el documento abierto si no hay cambios locales sin guardar, o avisando al usuario si los hay).
 
 ### Fase 4 — Análisis de Riesgos
-- Cerrar la lista fija de categorías de riesgo antes de implementar el esquema `Zod` de `risks.yaml`.
-- Construir la subpágina **Análisis de riesgos** con `DataTable`:
-  - Columnas: Título, Categoría, Probabilidad (1–5), Severidad (1–5), Mitigación (1–5, siendo 5 el peor caso), Nivel de riesgo (calculado `prob × sev × mit`, sin persistir).
-  - Resaltado visual por umbrales (`≥ 25` en `butter`, `≥ 60` en `coral`) acompañado de icono/etiqueta.
-- CRUD de riesgos desde `Ribbon` / `ContextMenu` y **popup/diálogo para editar y consultar el plan de mitigación** en texto libre.
+- **Categorías fijas de riesgo** (validadas en `risks.yaml` mediante `Zod`):
+  - `Económico`, `Legal`, `Temporal`, `Comodidad`, `Social`, `Laboral`, `Sanitario`, `Estructural`, `Otros`.
+- **Esquema y persistencia (`risks.yaml`)**:
+  - Cada riesgo almacena `id`, `title`, `category`, `probability` (entero 1–5), `severity` (entero 1–5), `mitigation` (entero 1–5, siendo 5 el peor caso / menor mitigación), `mitigationPlan` (texto libre), `createdAt` y `updatedAt`.
+  - Escritura atómica con `@armali/storage` y recarga en caliente con `chokidar`.
+  - El **Nivel de riesgo** (`probability × severity × mitigation`, rango 1–125) se calcula siempre en memoria y no se persiste en disco.
+- **Subpágina Análisis de riesgos** (`AppFrame` + `DataTable` ordenable y filtrable por categoría):
+  - Columnas: Título, Categoría, Probabilidad (1–5), Severidad (1–5), Mitigación (1–5, 5 = peor caso), Nivel de riesgo (`prob × sev × mit`).
+  - Resaltado visual por umbrales acompañado de icono y etiqueta: `< 25` Bajo (`mint`), `25–59` Medio (`butter`), `≥ 60` Crítico (`coral`).
+- **CRUD y plan de mitigación** (siguiendo el principio de control único):
+  - Acciones en `Ribbon` y `ContextMenu` de fila: **Nuevo riesgo**, **Editar**, **Plan de mitigación** y **Eliminar**.
+  - Popup/diálogo dedicado para consultar y editar el **plan de mitigación** en texto libre, además de poder editarlo al crear o modificar el riesgo.
 
 ### Fase 5 — Instrucciones por Jerarquía (Agentes de IA)
 - Construir la subpágina **Instrucciones IA** (`NavFrame`):
@@ -134,5 +141,4 @@ Cada fase produce un incremento funcional verificable tanto en modo navegador (`
 ---
 
 ## 4. Decisiones aplazadas a su fase correspondiente
-- **Fase 4**: Lista definitiva de categorías fijas para el análisis de riesgos.
 - **Futuras iteraciones (fuera del alcance inicial)**: Drag & drop en el árbol de documentos, autoguardado opcional, adjuntos binarios/imágenes en Markdown y nuevos módulos conectados en el `Launcher` de Antea.

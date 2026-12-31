@@ -24,6 +24,7 @@ import { ProyectosDialogs, type ProyectosDialogState } from './ProyectosDialogs.
 import { ProyectosTreeSidebar } from './ProyectosTreeSidebar.js';
 import { ProyectoSubpageView } from './ProyectoSubpageView.js';
 import { ProjectDocsWorkspace } from './docs/ProjectDocsWorkspace.js';
+import { ProjectRisksWorkspace } from './risks/ProjectRisksWorkspace.js';
 
 type ProyectosSection = 'proyectos' | 'programas-ejes';
 
@@ -614,11 +615,29 @@ export function ProyectosModule({
   const isDocsWorkspace = Boolean(
     workspace?.exists && section === 'proyectos' && activeSubpage === 'docs' && selectedProject,
   );
+  const isRisksWorkspace = Boolean(
+    workspace?.exists && section === 'proyectos' && activeSubpage === 'risks' && selectedProject,
+  );
 
   return (
     <>
       {isDocsWorkspace && selectedProject ? (
         <ProjectDocsWorkspace
+          key={getProjectKey(selectedProject)}
+          project={selectedProject}
+          mode={mode}
+          launcherOpen={launcherOpen}
+          sync={sync}
+          statusBar={statusBar}
+          isInitializingWorkspace={isInitializingWorkspace}
+          onOpenLauncher={onOpenLauncher}
+          onBack={() => setActiveSubpage(null)}
+          onPickWorkspace={onPickWorkspace}
+          onRefreshWorkspace={onRefreshWorkspace}
+          onNotify={setToast}
+        />
+      ) : isRisksWorkspace && selectedProject ? (
+        <ProjectRisksWorkspace
           key={getProjectKey(selectedProject)}
           project={selectedProject}
           mode={mode}

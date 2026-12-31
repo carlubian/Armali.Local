@@ -296,11 +296,6 @@ export const OpenProjectInExplorerInputSchema = z.object({
 });
 export type OpenProjectInExplorerInput = z.input<typeof OpenProjectInExplorerInputSchema>;
 
-export const InitialRisksFileSchema = z.object({
-  version: z.literal(1).default(1),
-  risks: z.array(z.unknown()).default([]),
-});
-
 export interface AxisProjectSummary {
   folderName: string;
   numericId: number | null;

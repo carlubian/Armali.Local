@@ -12,7 +12,6 @@ import {
   DeleteAxisInputSchema,
   DeleteProgramInputSchema,
   DeleteProjectInputSchema,
-  InitialRisksFileSchema,
   MigrateProjectInputSchema,
   OpenProjectInExplorerInputSchema,
   PROJECT_AGENT_DIR,
@@ -32,6 +31,7 @@ import {
   type ProjectMetadata,
   type ProjectMutationResult,
 } from '../../shared/proyectos.js';
+import { RisksFileSchema, createEmptyRisksFile } from '../../shared/risks.js';
 
 const RETRYABLE_FS_CODES = new Set(['EBUSY', 'EPERM', 'EACCES']);
 
@@ -574,8 +574,8 @@ export async function createProject(
       ),
       writeYamlFile(
         resolveWorkspacePath(projectDir, RISKS_FILE_NAME),
-        { version: 1, risks: [] },
-        InitialRisksFileSchema,
+        createEmptyRisksFile(),
+        RisksFileSchema,
       ),
     ]);
     await writeCatalog(projectsDir, nextCatalog);
