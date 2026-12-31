@@ -42,14 +42,18 @@ export const CalendarDayNoteSchema = z
     `La nota diaria no puede superar los ${CALENDAR_NOTE_MAX_LENGTH.toLocaleString('es-ES')} caracteres.`,
   );
 
-export const CalendarDayEntrySchema = z
+export const CalendarDayModifiersSchema = z
   .object({
     rest: z.boolean().optional(),
     remote: z.boolean().optional(),
     away: z.boolean().optional(),
-    note: CalendarDayNoteSchema.optional(),
   })
   .strict();
+export type CalendarDayModifiers = z.infer<typeof CalendarDayModifiersSchema>;
+
+export const CalendarDayEntrySchema = CalendarDayModifiersSchema.extend({
+  note: CalendarDayNoteSchema.optional(),
+}).strict();
 export type CalendarDayEntry = z.infer<typeof CalendarDayEntrySchema>;
 
 export const CalendarDayChangeSchema = CalendarDayEntrySchema;
@@ -75,7 +79,7 @@ export const CalendarYearFileSchema = z
       .int('El año debe ser un número entero.')
       .min(1900, 'El año mínimo admitido es 1900.')
       .max(2999, 'El año máximo admitido es 2999.'),
-    days: z.record(DayKeySchema, CalendarDayEntrySchema).default({}),
+    days: z.record(DayKeySchema, CalendarDayModifiersSchema).default({}),
   })
   .strict()
   .superRefine((file, ctx) => {
@@ -145,6 +149,16 @@ export function getMonthVisibleYears(month: MonthKey, weekStart: WeekStart = 1):
   return Array.from(years).sort((a, b) => a - b);
 }
 
+export function getMonthVisibleMonths(month: MonthKey, weekStart: WeekStart = 1): MonthKey[] {
+  const months = new Set<MonthKey>();
+  for (const week of getMonthGridWeeks(month, weekStart)) {
+    for (const day of week) {
+      months.add(day.slice(0, 7));
+    }
+  }
+  return Array.from(months).sort((a, b) => a.localeCompare(b));
+}
+
 export function createEmptyCalendarYearFile(year: number): CalendarYearFile {
   return {
     schemaVersion: CALENDAR_SCHEMA_VERSION,
@@ -154,15 +168,15 @@ export function createEmptyCalendarYearFile(year: number): CalendarYearFile {
 }
 
 /**
- * Normalizes a day entry against domain defaults so only sparse differences
- * and non-empty notes are persisted on disk. Returns `null` if the day has no
- * overrides and no note.
+ * Normalizes day modifiers against domain defaults so only sparse differences
+ * are persisted in the annual YAML file. Returns `null` if the day has no
+ * overrides.
  */
-export function normalizeCalendarDayEntry(
+export function normalizeCalendarDayModifiers(
   day: DayKey,
-  entry: CalendarDayEntry,
-): CalendarDayEntry | null {
-  const normalized: CalendarDayEntry = {};
+  entry: CalendarDayModifiers,
+): CalendarDayModifiers | null {
+  const normalized: CalendarDayModifiers = {};
   const defaultRest = getDefaultDayRest(day);
 
   if (entry.rest !== undefined && entry.rest !== defaultRest) {
@@ -174,14 +188,41 @@ export function normalizeCalendarDayEntry(
   if (entry.away === true) {
     normalized.away = true;
   }
-  if (entry.note !== undefined) {
-    const trimmedNote = entry.note.trim();
-    if (trimmedNote.length > 0) {
-      normalized.note = trimmedNote;
-    }
-  }
 
   return Object.keys(normalized).length > 0 ? normalized : null;
+}
+
+/**
+ * Normalizes a daily Markdown note (normalizing line endings and trimming
+ * outer whitespace). Returns `null` if the note is empty.
+ */
+export function normalizeCalendarDayNote(note: string | undefined): string | null {
+  if (note === undefined) {
+    return null;
+  }
+  const normalized = note.replace(/\r\n/g, '\n').trim();
+  return normalized.length > 0 ? normalized : null;
+}
+
+/**
+ * Normalizes a combined day entry (modifiers + optional note) against domain
+ * defaults. Returns `null` if the day has no overrides and no note.
+ */
+export function normalizeCalendarDayEntry(
+  day: DayKey,
+  entry: CalendarDayEntry,
+): CalendarDayEntry | null {
+  const modifiers = normalizeCalendarDayModifiers(day, entry);
+  const note = normalizeCalendarDayNote(entry.note);
+
+  if (!modifiers && note === null) {
+    return null;
+  }
+
+  return {
+    ...(modifiers ?? {}),
+    ...(note !== null ? { note } : {}),
+  };
 }
 
 export function applyCalendarDayChange(
@@ -209,10 +250,8 @@ export function applyCalendarDayChange(
   return normalizeCalendarDayEntry(day, merged);
 }
 
-export function sortCalendarDays(
-  days: Record<DayKey, CalendarDayEntry>,
-): Record<DayKey, CalendarDayEntry> {
-  const sorted: Record<DayKey, CalendarDayEntry> = {};
+export function sortCalendarDays<T>(days: Record<DayKey, T>): Record<DayKey, T> {
+  const sorted: Record<DayKey, T> = {};
   for (const key of Object.keys(days).sort((a, b) => a.localeCompare(b))) {
     const entry = days[key];
     if (entry !== undefined) {

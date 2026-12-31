@@ -15,6 +15,9 @@ import {
 } from '../../shared/calendario.js';
 import {
   getCalendarMonth,
+  getCalendarNoteFilePath,
+  getCalendarNoteMonthDir,
+  getCalendarNoteYearDir,
   getCalendarYearFilePath,
   readCalendarYearFile,
   updateCalendarDay,
@@ -104,6 +107,16 @@ describe('calendario domain helpers and schemas', () => {
         },
       }),
     );
+
+    assert.throws(() =>
+      CalendarYearFileSchema.parse({
+        schemaVersion: 1,
+        year: 2026,
+        days: {
+          '2026-05-01': { note: 'Inline note no longer allowed in YAML' },
+        },
+      }),
+    );
   });
 });
 
@@ -187,7 +200,7 @@ describe('calendario filesystem service', () => {
     });
   });
 
-  it('saves multiline notes, preserves them across toggle edits, and removes cleared notes', async () => {
+  it('saves multiline notes in YYYY/MM/YYYY-MM-DD.md, preserves them across toggle edits, and cleans up empty folders', async () => {
     const multilineNote = '  Cena de Nochebuena en familia.\nRecordar llevar postre.  ';
     const saved = await updateCalendarDay(tmpDir, {
       day: '2026-12-24',
@@ -196,6 +209,14 @@ describe('calendario filesystem service', () => {
     assert.deepEqual(saved.entry, {
       note: 'Cena de Nochebuena en familia.\nRecordar llevar postre.',
     });
+
+    // Note is stored in 2026/12/2026-12-24.md and 2026.yaml is NOT created for note-only edits
+    const notePath = getCalendarNoteFilePath(tmpDir, '2026-12-24');
+    assert.equal(
+      await fs.readFile(notePath, 'utf8'),
+      'Cena de Nochebuena en familia.\nRecordar llevar postre.\n',
+    );
+    await assert.rejects(() => fs.access(getCalendarYearFilePath(tmpDir, 2026)));
 
     const toggled = await updateCalendarDay(tmpDir, {
       day: '2026-12-24',
@@ -206,12 +227,20 @@ describe('calendario filesystem service', () => {
       note: 'Cena de Nochebuena en familia.\nRecordar llevar postre.',
     });
 
-    // Clearing note with whitespace leaves only `away: true`
+    // YAML contains only modifiers, never the note
+    const raw2026 = await fs.readFile(getCalendarYearFilePath(tmpDir, 2026), 'utf8');
+    assert.equal(raw2026.includes('note:'), false);
+    assert.equal(raw2026.includes('Cena de Nochebuena'), false);
+
+    // Clearing note with whitespace deletes the .md file, cleans up empty month/year dirs, and leaves `away: true`
     const clearedNote = await updateCalendarDay(tmpDir, {
       day: '2026-12-24',
       change: { note: '   \n\t  ' },
     });
     assert.deepEqual(clearedNote.entry, { away: true });
+    await assert.rejects(() => fs.access(notePath));
+    await assert.rejects(() => fs.access(getCalendarNoteMonthDir(tmpDir, '2026', '12')));
+    await assert.rejects(() => fs.access(getCalendarNoteYearDir(tmpDir, '2026')));
 
     // Turning off `away` removes the day completely
     const clearedDay = await updateCalendarDay(tmpDir, {
@@ -219,6 +248,33 @@ describe('calendario filesystem service', () => {
       change: { away: false },
     });
     assert.equal(clearedDay.entry, null);
+  });
+
+  it('keeps non-empty month and year folders when deleting one of multiple notes', async () => {
+    await updateCalendarDay(tmpDir, { day: '2026-12-24', change: { note: 'Nota 24' } });
+    await updateCalendarDay(tmpDir, { day: '2026-12-25', change: { note: 'Nota 25' } });
+    await updateCalendarDay(tmpDir, { day: '2026-11-10', change: { note: 'Nota Nov' } });
+
+    // Deleting 2026-12-24 keeps 2026/12 because 2026-12-25.md still exists
+    await updateCalendarDay(tmpDir, { day: '2026-12-24', change: { note: '' } });
+    await assert.rejects(() => fs.access(getCalendarNoteFilePath(tmpDir, '2026-12-24')));
+    assert.equal(
+      await fs.readFile(getCalendarNoteFilePath(tmpDir, '2026-12-25'), 'utf8'),
+      'Nota 25\n',
+    );
+
+    // Deleting 2026-12-25 removes 2026/12, but keeps 2026 because 2026/11 still exists
+    await updateCalendarDay(tmpDir, { day: '2026-12-25', change: { note: '' } });
+    await assert.rejects(() => fs.access(getCalendarNoteMonthDir(tmpDir, '2026', '12')));
+    assert.equal(
+      await fs.readFile(getCalendarNoteFilePath(tmpDir, '2026-11-10'), 'utf8'),
+      'Nota Nov\n',
+    );
+
+    // Deleting the last note in 2026 removes both 2026/11 and 2026
+    await updateCalendarDay(tmpDir, { day: '2026-11-10', change: { note: '' } });
+    await assert.rejects(() => fs.access(getCalendarNoteMonthDir(tmpDir, '2026', '11')));
+    await assert.rejects(() => fs.access(getCalendarNoteYearDir(tmpDir, '2026')));
   });
 
   it('sorts day keys chronologically on disk and loads year-crossing months seamlessly', async () => {

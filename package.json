@@ -16,7 +16,8 @@
     "dev:template": "pnpm --filter @armali/app-template dev",
     "dev:template:web": "pnpm --filter @armali/app-template dev:web",
     "dev:antea": "pnpm --filter @armali/antea dev",
-    "dev:antea:web": "pnpm --filter @armali/antea dev:web"
+    "dev:antea:web": "pnpm --filter @armali/antea dev:web",
+    "dist:antea": "pnpm --filter @armali/antea dist:win"
   },
   "devDependencies": {
     "prettier": "catalog:",
