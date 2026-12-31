@@ -3,6 +3,7 @@ import { z } from 'zod';
 export const CATALOG_FILE_NAME = 'catalog.yaml';
 export const PROJECT_FILE_NAME = 'project.yaml';
 export const RISKS_FILE_NAME = 'risks.yaml';
+export const INSTRUCTIONS_FILE_NAME = 'instructions.md';
 export const PROJECT_DOCS_DIR = 'docs';
 export const PROJECT_AGENT_DIR = '_agent';
 

@@ -30,6 +30,8 @@ export interface MarkdownDocumentPaneProps {
   isDirty: boolean;
   isSaving: boolean;
   isLoading: boolean;
+  /** True when viewing a hierarchy file (e.g. instructions.md) that does not exist on disk yet */
+  notCreatedYet?: boolean;
   error: string | null;
   externalConflict: ExternalDocumentConflict;
   onSave: () => void;
@@ -56,6 +58,7 @@ export function MarkdownDocumentPane({
   isDirty,
   isSaving,
   isLoading,
+  notCreatedYet = false,
   error,
   externalConflict,
   onSave,
@@ -112,6 +115,10 @@ export function MarkdownDocumentPane({
         <Pill hue="apricot" dot>
           Sin guardar
         </Pill>
+      ) : notCreatedYet ? (
+        <Pill hue="neutral" dot>
+          Sin crear
+        </Pill>
       ) : (
         <Pill hue="mint" dot>
           Guardado
@@ -164,6 +171,30 @@ export function MarkdownDocumentPane({
                 </Button>
               )}
             </div>
+          </div>
+        )}
+
+        {notCreatedYet && !externalConflict && (
+          <div
+            className="flex items-center gap-2 px-4 py-2 text-sm shrink-0"
+            style={{
+              background: 'var(--orchid-soft)',
+              color: 'var(--orchid-ink)',
+              borderBottom: '1px solid var(--hairline)',
+            }}
+          >
+            <Icon name="info" size={16} />
+            <span>
+              Este archivo aún no existe en disco
+              {subtitle ? (
+                <>
+                  {' '}
+                  (<code>{subtitle}</code>)
+                </>
+              ) : null}
+              . Cambia a <strong>Edición</strong> y guarda (<code>Ctrl+S</code>) para crearlo
+              automáticamente.
+            </span>
           </div>
         )}
 

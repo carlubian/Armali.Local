@@ -13,6 +13,8 @@ interface ProjectDocsDialogsProps {
   dialog: ProjectDocsDialogState;
   isPending: boolean;
   errorMessage: string | null;
+  /** Folder label shown in dialog paths (defaults to 'docs') */
+  rootLabel?: string;
   onClose: () => void;
   onCreateFile: (parentPath: string, name: string) => void;
   onCreateFolder: (parentPath: string, name: string) => void;
@@ -24,6 +26,7 @@ export function ProjectDocsDialogs({
   dialog,
   isPending,
   errorMessage,
+  rootLabel = 'docs',
   onClose,
   onCreateFile,
   onCreateFolder,
@@ -47,7 +50,7 @@ export function ProjectDocsDialogs({
   }
 
   if (dialog.kind === 'create-file') {
-    const location = dialog.parentPath ? `docs/${dialog.parentPath}/` : 'docs/';
+    const location = dialog.parentPath ? `${rootLabel}/${dialog.parentPath}/` : `${rootLabel}/`;
     const trimmed = name.trim();
     const canSubmit = trimmed.length > 0 && !isPending;
 
@@ -101,7 +104,7 @@ export function ProjectDocsDialogs({
   }
 
   if (dialog.kind === 'create-folder') {
-    const location = dialog.parentPath ? `docs/${dialog.parentPath}/` : 'docs/';
+    const location = dialog.parentPath ? `${rootLabel}/${dialog.parentPath}/` : `${rootLabel}/`;
     const trimmed = name.trim();
     const canSubmit = trimmed.length > 0 && !isPending;
 
@@ -190,7 +193,7 @@ export function ProjectDocsDialogs({
           }}
         >
           <p className="text-sm" style={{ color: 'var(--ink-muted)' }}>
-            Ruta actual: <code>docs/{dialog.node.relativePath}</code>
+            Ruta actual: <code>{rootLabel}/{dialog.node.relativePath}</code>
           </p>
           <TextField
             label="Nuevo nombre"
@@ -243,7 +246,7 @@ export function ProjectDocsDialogs({
               <strong>{dialog.node.name}</strong>?
             </p>
             <p className="text-sm" style={{ color: 'var(--ink-muted)' }}>
-              Ruta: <code>docs/{dialog.node.relativePath}</code>
+              Ruta: <code>{rootLabel}/{dialog.node.relativePath}</code>
             </p>
             {isFolder && childCount > 0 && (
               <p className="text-sm" style={{ color: 'var(--coral-ink)' }}>

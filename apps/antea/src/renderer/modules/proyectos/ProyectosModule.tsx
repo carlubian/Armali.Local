@@ -24,6 +24,7 @@ import { ProyectosDialogs, type ProyectosDialogState } from './ProyectosDialogs.
 import { ProyectosTreeSidebar } from './ProyectosTreeSidebar.js';
 import { ProyectoSubpageView } from './ProyectoSubpageView.js';
 import { ProjectDocsWorkspace } from './docs/ProjectDocsWorkspace.js';
+import { ProjectInstructionsWorkspace } from './ai/ProjectInstructionsWorkspace.js';
 import { ProjectRisksWorkspace } from './risks/ProjectRisksWorkspace.js';
 
 type ProyectosSection = 'proyectos' | 'programas-ejes';
@@ -618,6 +619,16 @@ export function ProyectosModule({
   const isRisksWorkspace = Boolean(
     workspace?.exists && section === 'proyectos' && activeSubpage === 'risks' && selectedProject,
   );
+  const isAiWorkspace = Boolean(
+    workspace?.exists && section === 'proyectos' && activeSubpage === 'ai' && selectedProject,
+  );
+
+  const selectedProjectProgramName = selectedProject
+    ? catalog.programs.find((p) => p.id === selectedProject.programId)?.name
+    : undefined;
+  const selectedProjectAxisName = selectedProject
+    ? catalog.axes.find((a) => a.id === selectedProject.axisId)?.name
+    : undefined;
 
   return (
     <>
@@ -640,6 +651,23 @@ export function ProyectosModule({
         <ProjectRisksWorkspace
           key={getProjectKey(selectedProject)}
           project={selectedProject}
+          mode={mode}
+          launcherOpen={launcherOpen}
+          sync={sync}
+          statusBar={statusBar}
+          isInitializingWorkspace={isInitializingWorkspace}
+          onOpenLauncher={onOpenLauncher}
+          onBack={() => setActiveSubpage(null)}
+          onPickWorkspace={onPickWorkspace}
+          onRefreshWorkspace={onRefreshWorkspace}
+          onNotify={setToast}
+        />
+      ) : isAiWorkspace && selectedProject ? (
+        <ProjectInstructionsWorkspace
+          key={getProjectKey(selectedProject)}
+          project={selectedProject}
+          programName={selectedProjectProgramName}
+          axisName={selectedProjectAxisName}
           mode={mode}
           launcherOpen={launcherOpen}
           sync={sync}

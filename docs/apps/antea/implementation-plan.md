@@ -124,14 +124,19 @@ Cada fase produce un incremento funcional verificable tanto en modo navegador (`
   - Popup/diálogo dedicado para consultar y editar el **plan de mitigación** en texto libre, además de poder editarlo al crear o modificar el riesgo.
 
 ### Fase 5 — Instrucciones por Jerarquía (Agentes de IA)
-- Construir la subpágina **Instrucciones IA** (`NavFrame`):
-  - Árbol específico con 4 niveles claramente diferenciados:
+- **Contratos y persistencia (`instructions.md` + `_agent/`)**:
+  - Contratos `Zod` y handlers RPC dedicados (`proyectos:ai:*`) para consultar el estado de los 3 niveles jerárquicos y operar sobre la memoria del proyecto en `_agent/` reutilizando el servicio de documentos de la Fase 3 (`documents-fs.ts`).
+  - **Creación bajo demanda**: leer `instructions.md` en cualquiera de los 3 niveles nunca crea archivos vacíos en disco; el archivo se crea automáticamente de forma atómica (`@armali/workspace`) al guardarlo por primera vez.
+  - Sincronización en caliente con `chokidar`: cualquier creación, edición o borrado realizado por agentes externos refresca el árbol y el documento abierto (mostrando aviso de conflicto si hay cambios locales sin guardar).
+- **Subpágina Instrucciones IA** (`NavFrame` con `TreeView` jerárquico de 4 niveles):
+  - Árbol específico con 4 niveles claramente diferenciados por icono, tono y estado (`Activo` / `Sin crear` en los niveles fijos; contador de archivos en `_agent/`):
     1. **Globales** (`proyectos/instructions.md`)
     2. **Programa** (`<AAAA>/instructions.md`)
     3. **Eje** (`<AAAA>/<BBBB>/instructions.md`)
     4. **Memoria del proyecto** (árbol completo de carpetas y `.md` dentro de `_agent/`).
-  - Creación automática bajo demanda de los archivos `instructions.md` al editarlos por primera vez.
-  - Reutilización del visor/editor Markdown y de las operaciones de árbol (crear/renombrar/eliminar/copiar/cortar/pegar en `_agent/`) de la Fase 3, con sincronización en caliente cuando agentes externos modifiquen archivos.
+  - Reutilización de `MarkdownDocumentPane`, `markdownRibbon`, `UnsavedChangesDialog` y `ProjectDocsDialogs` (parametrizado para `_agent/`):
+    - Lectura / Edición y guardado explícito (`Ctrl+S` + botón en `Ribbon`) con confirmación de cambios sin guardar al cambiar de nivel/archivo, volver o abrir el `Launcher`.
+    - Operaciones de árbol (nuevo doc, nueva carpeta, renombrar, eliminar, copiar/cortar/pegar) restringidas a `_agent/` desde `Ribbon` y `ContextMenu`, manteniendo protegidos los archivos fijos `instructions.md` y respetando el principio de control único.
 
 ### Fase 6 — Pulido, Pruebas y Verificación Final
 - Tests unitarios de la lógica de dominio y filesystem (generación de IDs, sanitización, renombrado de códigos, migración de ejes, cálculo de riesgos).
