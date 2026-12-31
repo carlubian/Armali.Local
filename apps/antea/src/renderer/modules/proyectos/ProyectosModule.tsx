@@ -637,7 +637,7 @@ export function ProyectosModule({
           topBar={topBar}
           ribbon={ribbon}
           statusBar={statusBar}
-          asideWidth={330}
+          asideWidth={400}
           asideLabel="Árbol de proyectos"
           aside={
             <ProyectosTreeSidebar

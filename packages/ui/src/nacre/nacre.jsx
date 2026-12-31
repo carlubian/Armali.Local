@@ -330,7 +330,7 @@ export function Ribbon({ tabs, start, end, defaultTab, defaultCollapsed = false,
 }
 
 /* ---------- application frame ---------- */
-export function AppFrame({ topBar, ribbon, statusBar, aside, asideWidth = 300, asideSide = 'right', asideFill = false, asideOpen = true, asideLabel, children, drift, className, style }) {
+export function AppFrame({ topBar, ribbon, statusBar, aside, asideWidth = 360, asideSide = 'right', asideFill = false, asideOpen = true, asideLabel, children, drift, className, style }) {
   // the aside sits in the DOM where it is seen, so Tab follows the eye
   const side = aside && asideOpen && <aside className="nc-aside" data-fill={asideFill} aria-label={asideLabel} style={{ width: asideWidth }}>{aside}</aside>;
   return <Backdrop className={cx('nc-frame', className)} drift={drift} style={style}><div className="nc-chrome nc-glass-bar">{topBar}{ribbon}</div>

@@ -597,7 +597,7 @@ export function ProjectDocsWorkspace({
         topBar={topBar}
         ribbon={ribbon}
         statusBar={statusBar}
-        asideWidth={310}
+        asideWidth={370}
         asideLabel="Árbol de documentos"
         aside={
           <ProjectDocsTreeSidebar
