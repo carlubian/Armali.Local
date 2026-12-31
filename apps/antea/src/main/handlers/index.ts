@@ -1,4 +1,5 @@
 import type { RpcHandlerMap } from '@armali/runtime';
+import { createCalendarioHandlers } from './calendario.js';
 import { createDocumentsHandlers } from './documents.js';
 import { createInstructionsHandlers } from './instructions.js';
 import { createProyectosHandlers } from './proyectos.js';
@@ -15,5 +16,6 @@ export function createAnteaHandlers(): RpcHandlerMap {
     ...createDocumentsHandlers(),
     ...createRisksHandlers(),
     ...createInstructionsHandlers(),
+    ...createCalendarioHandlers(),
   };
 }

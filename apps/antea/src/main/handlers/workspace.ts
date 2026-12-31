@@ -1,6 +1,7 @@
 import { ensureDir, fileExists, readLocalConfig, resolveWorkspacePath } from '@armali/workspace';
 import type { RpcHandlerMap } from '@armali/runtime';
 import {
+  ANTEA_CALENDAR_DIR,
   ANTEA_PROJECTS_DIR,
   ANTEA_ROOT_DIR,
   ANTEA_SHARED_DIR,
@@ -12,6 +13,7 @@ export async function resolveAnteaDirs(): Promise<{
   rootDir: string;
   sharedDir: string;
   projectsDir: string;
+  calendarDir: string;
 } | null> {
   const { workspacePath } = await readLocalConfig();
   if (!workspacePath || !(await fileExists(workspacePath))) {
@@ -22,6 +24,7 @@ export async function resolveAnteaDirs(): Promise<{
     rootDir: resolveWorkspacePath(workspacePath, ANTEA_ROOT_DIR),
     sharedDir: resolveWorkspacePath(workspacePath, ANTEA_ROOT_DIR, ANTEA_SHARED_DIR),
     projectsDir: resolveWorkspacePath(workspacePath, ANTEA_ROOT_DIR, ANTEA_PROJECTS_DIR),
+    calendarDir: resolveWorkspacePath(workspacePath, ANTEA_ROOT_DIR, ANTEA_CALENDAR_DIR),
   };
 }
 
@@ -29,17 +32,20 @@ async function buildStatus(dirs: {
   rootDir: string;
   sharedDir: string;
   projectsDir: string;
+  calendarDir: string;
 }): Promise<AnteaWorkspaceStatus> {
-  const [sharedDirExists, projectsDirExists] = await Promise.all([
+  const [sharedDirExists, projectsDirExists, calendarDirExists] = await Promise.all([
     fileExists(dirs.sharedDir),
     fileExists(dirs.projectsDir),
+    fileExists(dirs.calendarDir),
   ]);
 
   return {
-    initialized: sharedDirExists && projectsDirExists,
+    initialized: sharedDirExists && projectsDirExists && calendarDirExists,
     rootPath: dirs.rootDir,
     sharedDirExists,
     projectsDirExists,
+    calendarDirExists,
   };
 }
 
@@ -58,7 +64,11 @@ export function createAnteaWorkspaceHandlers(): RpcHandlerMap {
         );
       }
 
-      await Promise.all([ensureDir(dirs.sharedDir), ensureDir(dirs.projectsDir)]);
+      await Promise.all([
+        ensureDir(dirs.sharedDir),
+        ensureDir(dirs.projectsDir),
+        ensureDir(dirs.calendarDir),
+      ]);
       await ensureCatalogFile(dirs.projectsDir);
       return buildStatus(dirs);
     },
