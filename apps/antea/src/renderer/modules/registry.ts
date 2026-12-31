@@ -1,8 +1,9 @@
 import type { LauncherProps } from '@armali/ui';
 import type { AnteaModuleDefinition } from './types.js';
+import { calendarioModule } from './calendario/index.js';
 import { proyectosModule } from './proyectos/index.js';
 
-export const ANTEA_MODULES: readonly AnteaModuleDefinition[] = [proyectosModule];
+export const ANTEA_MODULES: readonly AnteaModuleDefinition[] = [proyectosModule, calendarioModule];
 
 export const DEFAULT_MODULE_ID = proyectosModule.id;
 

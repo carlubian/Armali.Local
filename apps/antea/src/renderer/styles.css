@@ -1,2 +1,7 @@
 @import '@armali/ui/styles.css';
 @import 'tailwindcss';
+
+/* Single-control rule: Calendario month navigation lives exclusively in the Ribbon. */
+.antea-calendar-window .nc-cal-nav {
+  display: none;
+}
