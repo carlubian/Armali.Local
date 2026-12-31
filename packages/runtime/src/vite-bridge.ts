@@ -1,12 +1,29 @@
+import path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
 import {
+  ensureDir,
   fileExists,
   getLocalConfigPath,
   readLocalConfig,
+  resolveWorkspacePath,
   setWorkspacePath,
+  watchWorkspaceDir,
+  type WorkspaceWatcherHandle,
 } from '@armali/workspace';
-import type { ArmaliEvent, RpcHandlerMap, WorkspaceInfo } from './contract.js';
+import type {
+  ArmaliEvent,
+  RpcHandlerMap,
+  WorkspaceChangedPayload,
+  WorkspaceInfo,
+} from './contract.js';
+
+export interface ArmaliDevBridgeOptions {
+  /** Subdirectory inside the configured workspace to watch with chokidar (e.g. 'antea'). */
+  watchSubpath?: string;
+  /** Debounce interval in milliseconds for chokidar events. */
+  watchDebounceMs?: number;
+}
 
 export function createBaseWorkspaceHandlers(): RpcHandlerMap {
   return {
@@ -59,13 +76,17 @@ function readJsonBody(req: IncomingMessage): Promise<{ input?: unknown }> {
 /**
  * Vite plugin that exposes Armali RPC handlers over HTTP + SSE for native browser debugging.
  */
-export function armaliDevBridgePlugin(appHandlers: RpcHandlerMap = {}): Plugin {
+export function armaliDevBridgePlugin(
+  appHandlers: RpcHandlerMap = {},
+  options: ArmaliDevBridgeOptions = {},
+): Plugin {
   const handlers: RpcHandlerMap = {
     ...createBaseWorkspaceHandlers(),
     ...appHandlers,
   };
 
   const sseClients = new Set<ServerResponse>();
+  let watcher: WorkspaceWatcherHandle | null = null;
 
   const broadcast = (event: ArmaliEvent) => {
     const payload = `data: ${JSON.stringify(event)}\n\n`;
@@ -74,9 +95,50 @@ export function armaliDevBridgePlugin(appHandlers: RpcHandlerMap = {}): Plugin {
     }
   };
 
+  const closeWatcher = async () => {
+    if (!watcher) return;
+    const active = watcher;
+    watcher = null;
+    await active.close();
+  };
+
+  const syncWatcher = async () => {
+    if (!options.watchSubpath) return;
+    await closeWatcher();
+
+    const { workspacePath } = await readLocalConfig();
+    if (!workspacePath || !(await fileExists(workspacePath))) {
+      return;
+    }
+
+    const targetDir = resolveWorkspacePath(workspacePath, options.watchSubpath);
+    await ensureDir(targetDir);
+
+    watcher = watchWorkspaceDir(
+      targetDir,
+      (events) => {
+        const payload: WorkspaceChangedPayload = {
+          subpath: options.watchSubpath,
+          events: events.map((entry) => ({
+            ...entry,
+            relativePath: path.relative(targetDir, entry.path).split(path.sep).join('/'),
+          })),
+        };
+        broadcast({ type: 'workspace:changed', payload });
+      },
+      options.watchDebounceMs,
+    );
+  };
+
   return {
     name: 'armali-dev-bridge',
     configureServer(server) {
+      void syncWatcher();
+
+      server.httpServer?.once('close', () => {
+        void closeWatcher();
+      });
+
       server.middlewares.use(async (req, res, next) => {
         const url = req.url ?? '';
 
@@ -107,6 +169,7 @@ export function armaliDevBridgePlugin(appHandlers: RpcHandlerMap = {}): Plugin {
             const { input } = await readJsonBody(req);
             const data = await handler(input);
             if (method === 'workspace:setPath') {
+              await syncWatcher();
               broadcast({ type: 'workspace:updated', payload: data });
             }
             res.statusCode = 200;

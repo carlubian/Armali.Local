@@ -6,6 +6,17 @@ export interface WorkspaceInfo {
   localConfigPath: string;
 }
 
+export interface WorkspaceChangeEntry {
+  event: 'add' | 'change' | 'unlink';
+  path: string;
+  relativePath: string;
+}
+
+export interface WorkspaceChangedPayload {
+  subpath?: string;
+  events: WorkspaceChangeEntry[];
+}
+
 export interface ArmaliEvent {
   type: 'workspace:changed' | 'workspace:updated';
   payload?: unknown;
