@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AppFrame,
   Button,
@@ -16,31 +16,24 @@ import { getRuntimeMode } from '@armali/runtime/client';
 import {
   DEFAULT_FENRIR_WORKSPACE_CONFIG,
   type FenrirScreenId,
-  type MapHighlightMode,
   type SaveMapColorMode,
 } from '../shared/config.js';
 import { useFenrirConfig } from './hooks/useFenrirConfig.js';
+import {
+  GalaxyMapCanvas,
+  type GalaxyMapCanvasHandle,
+} from './components/GalaxyMapCanvas.js';
 import { PathsConfigDialog } from './components/PathsConfigDialog.js';
 import { SectorInspectorAside } from './components/SectorInspectorAside.js';
-
-const HIGHLIGHT_OPTIONS: { value: MapHighlightMode; label: string }[] = [
-  { value: 'none', label: 'Ninguno' },
-  { value: 'sunlight', label: 'Luz solar' },
-  { value: 'ore', label: 'Ore (Mineral)' },
-  { value: 'silicon', label: 'Silicon (Silicio)' },
-  { value: 'ice', label: 'Ice (Hielo)' },
-  { value: 'methane', label: 'Methane (Metano)' },
-  { value: 'hydrogen', label: 'Hydrogen (Hidrógeno)' },
-  { value: 'helium', label: 'Helium (Helio)' },
-  { value: 'nividium', label: 'Nividium' },
-  { value: 'rawscrap', label: 'Raw Scrap' },
-];
+import { HIGHLIGHT_OPTIONS } from './map/highlights.js';
 
 export function App() {
   const mode = getRuntimeMode();
   const [screen, setScreen] = useState<FenrirScreenId>('plan');
   const [pathsDialogOpen, setPathsDialogOpen] = useState(false);
   const [saveColorMode, setSaveColorMode] = useState<SaveMapColorMode>('owner');
+  const [selectedSectorId, setSelectedSectorId] = useState<string | null>(null);
+  const mapRef = useRef<GalaxyMapCanvasHandle | null>(null);
 
   const {
     workspaceQuery,
@@ -67,9 +60,18 @@ export function App() {
   const staticUniverse = staticUniverseQuery.data?.universe ?? null;
   const staticUniverseError = staticUniverseQuery.data?.validationError ?? null;
 
+  // Clear selection if universe reloads without the currently selected sector
+  useEffect(() => {
+    if (!selectedSectorId) return;
+    if (!staticUniverse || !staticUniverse.sectors.some((s) => s.id === selectedSectorId)) {
+      setSelectedSectorId(null);
+    }
+  }, [staticUniverse, selectedSectorId]);
+
   const activeConfig = fenrirWs?.config ?? DEFAULT_FENRIR_WORKSPACE_CONFIG;
   const currentHighlight = activeConfig.map.defaultHighlight;
   const differentiateConnectionTypes = activeConfig.map.differentiateConnectionTypes;
+  const showInactiveConnections = activeConfig.map.showInactiveConnections;
 
   const canRefreshStaticUniverse = Boolean(
     ws?.exists &&
@@ -77,18 +79,24 @@ export function App() {
       !refreshStaticUniverseMutation.isPending,
   );
 
-  const updateMapPreferences = (
-    patch: Partial<typeof activeConfig.map>,
-  ) => {
-    if (!ws?.exists) return;
-    saveWorkspaceConfigMutation.mutate({
-      ...activeConfig,
-      map: {
-        ...activeConfig.map,
-        ...patch,
-      },
-    });
-  };
+  const updateMapPreferences = useCallback(
+    (patch: Partial<typeof activeConfig.map>) => {
+      if (!ws?.exists) return;
+      saveWorkspaceConfigMutation.mutate({
+        ...activeConfig,
+        map: {
+          ...activeConfig.map,
+          ...patch,
+        },
+      });
+    },
+    [activeConfig, saveWorkspaceConfigMutation, ws?.exists],
+  );
+
+  const handleNavigateToSector = useCallback((sectorId: string) => {
+    setSelectedSectorId(sectorId);
+    mapRef.current?.focusSector(sectorId);
+  }, []);
 
   const highlightMenu: MenuItem[] = useMemo(
     () =>
@@ -99,8 +107,10 @@ export function App() {
         checked: currentHighlight === opt.value,
         onSelect: () => updateMapPreferences({ defaultHighlight: opt.value }),
       })),
-    [currentHighlight, activeConfig, ws?.exists],
+    [currentHighlight, updateMapPreferences],
   );
+
+  const mapVisible = screen === 'plan' && Boolean(staticUniverse);
 
   const ribbonTabs: RibbonTab[] = useMemo(() => {
     const mapGroup = {
@@ -110,14 +120,14 @@ export function App() {
         {
           label: 'Encajar galaxia',
           icon: 'corners-out',
-          disabled: true,
-          onSelect: () => undefined,
+          disabled: !mapVisible,
+          onSelect: () => mapRef.current?.fitGalaxy(),
         },
         {
           label:
             currentHighlight === 'none'
               ? 'Resaltar'
-              : `Resaltar: ${HIGHLIGHT_OPTIONS.find((o) => o.value === currentHighlight)?.label ?? currentHighlight}`,
+              : `Resaltar: ${HIGHLIGHT_OPTIONS.find((o) => o.value === currentHighlight)?.shortLabel ?? currentHighlight}`,
           icon: 'eye',
           hue: currentHighlight === 'none' ? undefined : ('sky' as const),
           disabled: !ws?.exists,
@@ -263,14 +273,16 @@ export function App() {
     ];
   }, [
     screen,
+    mapVisible,
     currentHighlight,
     differentiateConnectionTypes,
     highlightMenu,
     saveColorMode,
     ws?.exists,
     canRefreshStaticUniverse,
-    refreshStaticUniverseMutation.isPending,
-    openWorkspaceFolderMutation.isPending,
+    refreshStaticUniverseMutation,
+    openWorkspaceFolderMutation,
+    updateMapPreferences,
   ]);
 
   const allPathsReady = Boolean(
@@ -287,6 +299,11 @@ export function App() {
     (refreshStaticUniverseMutation.error instanceof Error
       ? refreshStaticUniverseMutation.error.message
       : null);
+
+  const selectedSectorName = useMemo(() => {
+    if (!selectedSectorId || !staticUniverse) return null;
+    return staticUniverse.sectors.find((s) => s.id === selectedSectorId)?.name ?? null;
+  }, [selectedSectorId, staticUniverse]);
 
   return (
     <div data-hue="sky" className="h-full w-full">
@@ -326,6 +343,10 @@ export function App() {
             isRefreshingUniverse={refreshStaticUniverseMutation.isPending}
             indexProgress={indexProgress}
             sync={sync}
+            selectedSectorId={screen === 'plan' ? selectedSectorId : null}
+            highlightMode={currentHighlight}
+            onClearSelection={() => setSelectedSectorId(null)}
+            onNavigateToSector={handleNavigateToSector}
           />
         }
         asideSide="right"
@@ -357,7 +378,8 @@ export function App() {
               </div>
             ) : (
               <span>
-                {screen === 'plan' ? 'Planear partida' : 'Analizar partida'} ·{' '}
+                {screen === 'plan' ? 'Planear partida' : 'Analizar partida'}
+                {selectedSectorName && screen === 'plan' ? ` · Sector: ${selectedSectorName}` : ''} ·{' '}
                 {staticUniverse?.sectors.length ?? 0} sectores ·{' '}
                 {staticUniverse?.factions.length ?? 0} facciones
                 {staticUniverse
@@ -382,111 +404,98 @@ export function App() {
           active
           flush
         >
-          <div className="flex h-full w-full flex-col items-center justify-center p-8">
-            <div className="flex max-w-xl flex-col gap-5 text-center">
-              <div
-                className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl"
-                style={{ background: 'rgba(56, 189, 248, 0.14)' }}
-              >
-                <Icon name="share-network" size={26} tone="duotone" />
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <h2 className="text-lg font-semibold">
-                  {screen === 'plan'
-                    ? staticUniverse
-                      ? 'Universo estático indexado (Fase 2)'
-                      : 'Fenrir X4 — Indexador estático listo (Fase 2)'
-                    : 'Modo Analizar partida (Fase 2)'}
-                </h2>
-                <p className="text-sm leading-relaxed" style={{ color: 'var(--ink-muted)' }}>
-                  {screen === 'plan'
-                    ? staticUniverse
-                      ? `Galaxia "${staticUniverse.galaxyMacro}" indexada en OneDrive con ${staticUniverse.clusters.length} clusters, ${staticUniverse.sectors.length} sectores, ${staticUniverse.connections.length} conexiones y ${staticUniverse.factions.length} facciones. El mapa hexagonal interactivo se conectará a este índice en la Fase 3.`
-                      : 'Usa "Refrescar datos" en la barra superior para indexar el juego base, DLCs y extensiones habilitadas en static-universe.json.'
-                    : 'Aquí se superpondrán los propietarios actuales y las relaciones diplomáticas de tus partidas guardadas (.xml.gz / .xml) en la Fase 4.'}
-                </p>
-              </div>
-
-              {validationWarning && (
+          {screen === 'plan' && staticUniverse ? (
+            <GalaxyMapCanvas
+              ref={mapRef}
+              universe={staticUniverse}
+              selectedSectorId={selectedSectorId}
+              onSelectSector={setSelectedSectorId}
+              highlightMode={currentHighlight}
+              differentiateConnectionTypes={differentiateConnectionTypes}
+              showInactiveConnections={showInactiveConnections}
+            />
+          ) : (
+            <div className="flex h-full w-full flex-col items-center justify-center p-8">
+              <div className="flex max-w-xl flex-col gap-5 text-center">
                 <div
-                  className="rounded-lg p-3 text-left text-xs"
+                  className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl"
+                  style={{ background: 'rgba(56, 189, 248, 0.14)' }}
+                >
+                  <Icon name="share-network" size={26} tone="duotone" />
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <h2 className="text-lg font-semibold">
+                    {screen === 'plan'
+                      ? 'Fenrir X4 — Universo estático sin indexar'
+                      : 'Modo Analizar partida (Fase 4)'}
+                  </h2>
+                  <p className="text-sm leading-relaxed" style={{ color: 'var(--ink-muted)' }}>
+                    {screen === 'plan'
+                      ? 'Usa "Refrescar datos" en el Ribbon para indexar el juego base, los DLCs y las extensiones habilitadas en static-universe.json y visualizar el mapa hexagonal de la galaxia.'
+                      : 'Aquí se superpondrán los propietarios actuales y las relaciones diplomáticas de tus partidas guardadas (.xml.gz / .xml) en la Fase 4.'}
+                  </p>
+                </div>
+
+                {validationWarning && (
+                  <div
+                    className="rounded-lg p-3 text-left text-xs"
+                    style={{
+                      background: 'rgba(231, 76, 60, 0.12)',
+                      border: '1px solid rgba(231, 76, 60, 0.3)',
+                    }}
+                  >
+                    <strong>Aviso:</strong> {validationWarning}
+                  </div>
+                )}
+
+                <div
+                  className="grid grid-cols-1 gap-2.5 rounded-xl p-4 text-left text-xs sm:grid-cols-3"
                   style={{
-                    background: 'rgba(231, 76, 60, 0.12)',
-                    border: '1px solid rgba(231, 76, 60, 0.3)',
+                    background: 'rgba(255, 255, 255, 0.03)',
+                    border: '1px solid rgba(255, 255, 255, 0.08)',
                   }}
                 >
-                  <strong>Aviso:</strong> {validationWarning}
+                  <div className="flex flex-col gap-1">
+                    <span style={{ color: 'var(--ink-muted)' }}>Workspace OneDrive</span>
+                    <Pill hue={ws?.exists && fenrirWs?.initialized ? 'mint' : 'apricot'} dot>
+                      {ws?.exists && fenrirWs?.initialized ? 'Inicializado' : 'Sin configurar'}
+                    </Pill>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <span style={{ color: 'var(--ink-muted)' }}>Instalación X4</span>
+                    <Pill hue={localCfg?.installCheck.hasBaseCatalogs ? 'mint' : 'apricot'} dot>
+                      {localCfg?.installCheck.hasBaseCatalogs
+                        ? 'Detectada'
+                        : localCfg?.config.x4InstallPath
+                          ? 'Revisar ruta'
+                          : 'Sin configurar'}
+                    </Pill>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <span style={{ color: 'var(--ink-muted)' }}>Índice estático</span>
+                    <Pill hue={staticUniverse ? 'mint' : 'neutral'} dot>
+                      {staticUniverse
+                        ? `${staticUniverse.sectors.length} sectores`
+                        : 'Pendiente'}
+                    </Pill>
+                  </div>
                 </div>
-              )}
 
-              <div
-                className="grid grid-cols-1 gap-2.5 rounded-xl p-4 text-left text-xs sm:grid-cols-3"
-                style={{
-                  background: 'rgba(255, 255, 255, 0.03)',
-                  border: '1px solid rgba(255, 255, 255, 0.08)',
-                }}
-              >
-                <div className="flex flex-col gap-1">
-                  <span style={{ color: 'var(--ink-muted)' }}>Workspace OneDrive</span>
-                  <Pill hue={ws?.exists && fenrirWs?.initialized ? 'mint' : 'apricot'} dot>
-                    {ws?.exists && fenrirWs?.initialized ? 'Inicializado' : 'Sin configurar'}
-                  </Pill>
-                </div>
-                <div className="flex flex-col gap-1">
-                  <span style={{ color: 'var(--ink-muted)' }}>Instalación X4</span>
-                  <Pill hue={localCfg?.installCheck.hasBaseCatalogs ? 'mint' : 'apricot'} dot>
-                    {localCfg?.installCheck.hasBaseCatalogs
-                      ? 'Detectada'
-                      : localCfg?.config.x4InstallPath
-                        ? 'Revisar ruta'
-                        : 'Sin configurar'}
-                  </Pill>
-                </div>
-                <div className="flex flex-col gap-1">
-                  <span style={{ color: 'var(--ink-muted)' }}>Índice estático</span>
-                  <Pill hue={staticUniverse ? 'mint' : 'neutral'} dot>
-                    {staticUniverse
-                      ? `${staticUniverse.sectors.length} sectores`
-                      : 'Pendiente'}
-                  </Pill>
-                </div>
-              </div>
-
-              {staticUniverse && staticUniverse.factions.length > 0 && screen === 'plan' && (
-                <div className="flex flex-wrap items-center justify-center gap-1.5">
-                  {staticUniverse.factions.slice(0, 12).map((faction) => (
-                    <span
-                      key={faction.id}
-                      className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs"
-                      style={{
-                        background: 'rgba(255, 255, 255, 0.04)',
-                        border: '1px solid rgba(255, 255, 255, 0.08)',
-                      }}
+                {!allPathsReady && (
+                  <div className="flex flex-wrap items-center justify-center gap-3">
+                    <Button
+                      variant="primary"
+                      icon="gear-six"
+                      onClick={() => setPathsDialogOpen(true)}
                     >
-                      <span
-                        className="h-2.5 w-2.5 rounded-full"
-                        style={{ backgroundColor: faction.color.hex }}
-                      />
-                      <span>{faction.name}</span>
-                    </span>
-                  ))}
-                </div>
-              )}
-
-              {!allPathsReady && (
-                <div className="flex flex-wrap items-center justify-center gap-3">
-                  <Button
-                    variant="primary"
-                    icon="gear-six"
-                    onClick={() => setPathsDialogOpen(true)}
-                  >
-                    Configurar rutas
-                  </Button>
-                </div>
-              )}
+                      Configurar rutas
+                    </Button>
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
+          )}
         </Window>
       </AppFrame>
 
