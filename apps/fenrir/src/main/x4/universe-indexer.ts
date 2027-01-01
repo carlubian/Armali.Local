@@ -1,0 +1,898 @@
+import type { Document, Element } from '@xmldom/xmldom';
+import {
+  STATIC_UNIVERSE_SCHEMA_VERSION,
+  StaticUniverseSchema,
+  type ClusterDefinition,
+  type ConnectionType,
+  type FenrirIndexProgressEvent,
+  type HexMetrics,
+  type SectorConnection,
+  type SectorDefinition,
+  type SectorOwnerSource,
+  type StaticUniverse,
+} from '../../shared/universe.js';
+import type { X4VfsWarning } from '../../shared/vfs.js';
+import { extractX4Factions } from './factions.js';
+import { loadX4Localization, type X4Localization } from './localization.js';
+import { DEFAULT_GALAXY_MACRO, loadX4MacroIndex, type X4MacroIndex } from './macros.js';
+import { accumulateSectorResources, loadX4RegionResources } from './resources.js';
+import type { X4VirtualFileSystem } from './vfs.js';
+import {
+  findFirstChildByTag,
+  getAllElementsByTag,
+  getAttr,
+  getChildElementsByTag,
+  getNumberAttr,
+  parseBoolAttr,
+  readPosition2D,
+} from './xml-utils.js';
+
+export type IndexProgressCallback = (event: FenrirIndexProgressEvent) => void;
+
+const NON_TERRITORIAL_FACTIONS = new Set([
+  'ownerless',
+  'neutral',
+  'civilian',
+  'smuggler',
+  'visitor',
+  'criminal',
+]);
+
+const DEFAULT_CLUSTER_SPACING = 15_000_000;
+
+interface MapDefaultInfo {
+  name: string | null;
+  sunlight: number | null;
+  ownerFactionId: string | null;
+}
+
+interface GodStationVote {
+  adminStations: number;
+  totalStations: number;
+}
+
+interface GateZoneMeta {
+  sectorId: string;
+  clusterId: string;
+  type: ConnectionType;
+  initiallyActive: boolean;
+}
+
+interface RawSectorMeta {
+  id: string;
+  clusterId: string;
+  connectionName: string;
+  offsetX: number;
+  offsetY: number;
+  zoneRefs: Map<string, string>; // zoneConnectionName (lower) -> zoneMacro (lower)
+  regionRefs: string[];
+}
+
+interface RawClusterMeta {
+  id: string;
+  connectionName: string;
+  x: number;
+  y: number;
+  sectors: RawSectorMeta[];
+  highwayMacroRefs: string[];
+}
+
+function classifyConnectionType(hint: string, fallback: ConnectionType = 'jumpgate'): ConnectionType {
+  const lower = hint.toLowerCase();
+  if (lower.includes('superhighway') || lower.includes('shw') || lower.includes('highway')) {
+    return 'superhighway';
+  }
+  if (lower.includes('accelerator') || lower.includes('transorbital') || lower.includes('toa')) {
+    return 'accelerator';
+  }
+  if (lower.includes('gate')) {
+    return 'jumpgate';
+  }
+  return fallback;
+}
+
+function normalizeOwnerId(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const cleaned = raw.trim().toLowerCase();
+  if (!cleaned || NON_TERRITORIAL_FACTIONS.has(cleaned)) {
+    return null;
+  }
+  return cleaned;
+}
+
+async function loadMapDefaults(
+  vfs: X4VirtualFileSystem,
+  localization: X4Localization,
+  warnings: X4VfsWarning[],
+): Promise<Map<string, MapDefaultInfo>> {
+  const defaults = new Map<string, MapDefaultInfo>();
+  const xml = await vfs.readXml('libraries/mapdefaults.xml');
+  if (!xml) {
+    return defaults;
+  }
+  warnings.push(...xml.warnings);
+
+  for (const datasetEl of getAllElementsByTag(xml.document, 'dataset')) {
+    const macro = getAttr(datasetEl, 'macro')?.trim().toLowerCase();
+    if (!macro) continue;
+
+    const propsEl = findFirstChildByTag(datasetEl, 'properties');
+    if (!propsEl) continue;
+
+    const identEl = findFirstChildByTag(propsEl, 'identification');
+    const areaEl = findFirstChildByTag(propsEl, 'area');
+    const ownerEl = findFirstChildByTag(propsEl, 'owner');
+
+    const rawName = getAttr(identEl, 'name');
+    const resolvedName = rawName ? localization.resolve(rawName, '') : '';
+
+    let sunlight: number | null = null;
+    const rawSunlight = getAttr(areaEl, 'sunlight');
+    if (rawSunlight !== null) {
+      const parsed = Number(rawSunlight);
+      if (Number.isFinite(parsed) && parsed >= 0) {
+        // X4 stores sunlight as a factor (1.0 = 100%, 1.5 = 150%, etc.)
+        sunlight = Math.round(parsed * 1000) / 10;
+      }
+    }
+
+    const ownerRaw =
+      getAttr(ownerEl, 'faction') ??
+      getAttr(ownerEl, 'id') ??
+      getAttr(propsEl, 'owner') ??
+      getAttr(identEl, 'owner') ??
+      getAttr(datasetEl, 'owner');
+
+    const existing = defaults.get(macro);
+    defaults.set(macro, {
+      name: resolvedName || existing?.name || null,
+      sunlight: sunlight ?? existing?.sunlight ?? null,
+      ownerFactionId: normalizeOwnerId(ownerRaw) ?? existing?.ownerFactionId ?? null,
+    });
+  }
+
+  return defaults;
+}
+
+async function loadGodSectorOwners(
+  vfs: X4VirtualFileSystem,
+  warnings: X4VfsWarning[],
+): Promise<Map<string, string>> {
+  const votesBySector = new Map<string, Map<string, GodStationVote>>();
+  const xml = await vfs.readXml('libraries/god.xml');
+  if (!xml) {
+    return new Map();
+  }
+  warnings.push(...xml.warnings);
+
+  const adminTypes = new Set([
+    'defence',
+    'defense',
+    'shipyard',
+    'wharf',
+    'equipmentdock',
+    'tradingstation',
+    'headquarters',
+  ]);
+
+  for (const stationEl of getAllElementsByTag(xml.document, 'station')) {
+    const owner = normalizeOwnerId(getAttr(stationEl, 'owner') ?? getAttr(stationEl, 'race'));
+    if (!owner) continue;
+
+    const locationEl = findFirstChildByTag(stationEl, 'location');
+    if (!locationEl) continue;
+
+    const locClass = (getAttr(locationEl, 'class') ?? '').toLowerCase();
+    const locMacro = getAttr(locationEl, 'macro')?.trim().toLowerCase();
+    if (!locMacro) continue;
+
+    // Extract sector macro directly or infer from zone macro if possible
+    if (locClass !== 'sector' && !locMacro.includes('sector')) continue;
+
+    const stationId = (getAttr(stationEl, 'id') ?? '').toLowerCase();
+    const stationType = (getAttr(stationEl, 'type') ?? '').toLowerCase();
+    const isAdmin =
+      adminTypes.has(stationType) ||
+      stationId.includes('defence') ||
+      stationId.includes('defense') ||
+      stationId.includes('admin') ||
+      stationId.includes('shipyard') ||
+      stationId.includes('wharf') ||
+      stationId.includes('trading');
+
+    let sectorVotes = votesBySector.get(locMacro);
+    if (!sectorVotes) {
+      sectorVotes = new Map();
+      votesBySector.set(locMacro, sectorVotes);
+    }
+
+    const current = sectorVotes.get(owner) ?? { adminStations: 0, totalStations: 0 };
+    current.totalStations += 1;
+    if (isAdmin) {
+      current.adminStations += 1;
+    }
+    sectorVotes.set(owner, current);
+  }
+
+  const owners = new Map<string, string>();
+  for (const [sectorId, votes] of votesBySector.entries()) {
+    const sorted = Array.from(votes.entries()).sort((a, b) => {
+      if (b[1].adminStations !== a[1].adminStations) {
+        return b[1].adminStations - a[1].adminStations;
+      }
+      if (b[1].totalStations !== a[1].totalStations) {
+        return b[1].totalStations - a[1].totalStations;
+      }
+      return a[0].localeCompare(b[0]);
+    });
+
+    if (sorted[0]) {
+      owners.set(sectorId, sorted[0][0]);
+    }
+  }
+
+  return owners;
+}
+
+class MacroDocumentCache {
+  private readonly docsByPath = new Map<string, Document | null>();
+  private readonly macrosByName = new Map<string, Element>();
+  private readonly vfs: X4VirtualFileSystem;
+  private readonly macroIndex: X4MacroIndex;
+  private readonly warnings: X4VfsWarning[];
+
+  constructor(vfs: X4VirtualFileSystem, macroIndex: X4MacroIndex, warnings: X4VfsWarning[]) {
+    this.vfs = vfs;
+    this.macroIndex = macroIndex;
+    this.warnings = warnings;
+  }
+
+  async loadDocument(vfsPath: string): Promise<Document | null> {
+    const key = vfsPath.toLowerCase();
+    if (this.docsByPath.has(key)) {
+      return this.docsByPath.get(key) ?? null;
+    }
+
+    const res = await this.vfs.readXml(vfsPath);
+    if (!res) {
+      this.docsByPath.set(key, null);
+      return null;
+    }
+
+    this.warnings.push(...res.warnings);
+    this.docsByPath.set(key, res.document);
+
+    for (const macroEl of getAllElementsByTag(res.document, 'macro')) {
+      const name = getAttr(macroEl, 'name')?.trim().toLowerCase();
+      if (name) {
+        this.macrosByName.set(name, macroEl);
+      }
+    }
+
+    return res.document;
+  }
+
+  async getMacroElement(macroName: string, fallbackPaths: string[] = []): Promise<Element | null> {
+    const key = macroName.trim().toLowerCase();
+    const cached = this.macrosByName.get(key);
+    if (cached) return cached;
+
+    const indexedPath = this.macroIndex.getPath(key);
+    if (indexedPath) {
+      await this.loadDocument(indexedPath);
+      const found = this.macrosByName.get(key);
+      if (found) return found;
+    }
+
+    for (const fallbackPath of fallbackPaths) {
+      await this.loadDocument(fallbackPath);
+      const found = this.macrosByName.get(key);
+      if (found) return found;
+    }
+
+    return null;
+  }
+}
+
+function computeHexMetrics(clusters: ClusterDefinition[]): HexMetrics {
+  if (clusters.length === 0) {
+    const spacing = DEFAULT_CLUSTER_SPACING;
+    const radius = spacing / Math.sqrt(3);
+    return {
+      clusterSpacing: spacing,
+      hexRadius: radius,
+      bounds: { minX: -radius, maxX: radius, minY: -radius, maxY: radius },
+    };
+  }
+
+  let minDist = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < clusters.length; i++) {
+    const a = clusters[i]!;
+    for (let j = i + 1; j < clusters.length; j++) {
+      const b = clusters[j]!;
+      const dist = Math.hypot(b.x - a.x, b.y - a.y);
+      if (dist > 1e-3 && dist < minDist) {
+        minDist = dist;
+      }
+    }
+  }
+
+  const clusterSpacing = Number.isFinite(minDist) ? minDist : DEFAULT_CLUSTER_SPACING;
+  const hexRadius = clusterSpacing / Math.sqrt(3);
+
+  let minX = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+
+  for (const c of clusters) {
+    if (c.x < minX) minX = c.x;
+    if (c.x > maxX) maxX = c.x;
+    if (c.y < minY) minY = c.y;
+    if (c.y > maxY) maxY = c.y;
+  }
+
+  return {
+    clusterSpacing,
+    hexRadius,
+    bounds: {
+      minX: minX - hexRadius,
+      maxX: maxX + hexRadius,
+      minY: minY - hexRadius,
+      maxY: maxY + hexRadius,
+    },
+  };
+}
+
+function resolvePathToSectorAndGate(
+  rawPath: string | null,
+  clusterByConnName: Map<string, RawClusterMeta>,
+  sectorByConnName: Map<string, RawSectorMeta>,
+  gateMetaByKey: Map<string, GateZoneMeta>,
+): { sectorId: string; clusterId: string; gateMeta?: GateZoneMeta; gateToken?: string } | null {
+  if (!rawPath) return null;
+  const segments = rawPath
+    .split('/')
+    .map((s) => s.trim().toLowerCase())
+    .filter((s) => s && s !== '..' && s !== '.');
+
+  if (segments.length === 0) return null;
+
+  let resolvedCluster: RawClusterMeta | undefined;
+  let resolvedSector: RawSectorMeta | undefined;
+  let gateToken: string | undefined;
+
+  for (const seg of segments) {
+    if (!resolvedCluster && clusterByConnName.has(seg)) {
+      resolvedCluster = clusterByConnName.get(seg);
+      continue;
+    }
+    if (!resolvedSector && sectorByConnName.has(seg)) {
+      resolvedSector = sectorByConnName.get(seg);
+      continue;
+    }
+    gateToken = seg;
+  }
+
+  // Fallback: if path had a cluster connection and cluster has only 1 sector
+  if (!resolvedSector && resolvedCluster && resolvedCluster.sectors.length === 1) {
+    resolvedSector = resolvedCluster.sectors[0];
+  }
+
+  if (!resolvedSector) {
+    return null;
+  }
+
+  const gateMeta = gateToken
+    ? gateMetaByKey.get(`${resolvedSector.id}::${gateToken}`) ?? gateMetaByKey.get(gateToken)
+    : undefined;
+
+  return {
+    sectorId: resolvedSector.id,
+    clusterId: resolvedSector.clusterId,
+    gateMeta,
+    gateToken,
+  };
+}
+
+function buildConnectionId(
+  type: ConnectionType,
+  fromSectorId: string,
+  toSectorId: string,
+  bidirectional: boolean,
+): string {
+  if (bidirectional) {
+    const [a, b] = [fromSectorId, toSectorId].sort();
+    return `${type}:${a}<->${b}`;
+  }
+  return `${type}:${fromSectorId}->${toSectorId}`;
+}
+
+/**
+ * Indexes the complete static X4 universe from an initialized `X4VirtualFileSystem`.
+ */
+export async function indexStaticUniverse(
+  vfs: X4VirtualFileSystem,
+  options: {
+    galaxyMacro?: string;
+    onProgress?: IndexProgressCallback;
+  } = {},
+): Promise<StaticUniverse> {
+  const emit = (stage: FenrirIndexProgressEvent['stage'], message: string, percent: number) => {
+    options.onProgress?.({ stage, message, percent });
+  };
+
+  const summary = vfs.getSummary();
+  const warnings: X4VfsWarning[] = [...summary.warnings];
+
+  // 1. Localization
+  emit('localization', 'Cargando textos en inglés (t/0001-l044.xml)...', 15);
+  const { localization, warnings: locWarnings } = await loadX4Localization(vfs);
+  warnings.push(...locWarnings);
+
+  // 2. Macro index
+  emit('macros', 'Construyendo índice de macros (index/macros.xml)...', 28);
+  const { macroIndex, warnings: macroWarnings } = await loadX4MacroIndex(vfs);
+  warnings.push(...macroWarnings);
+
+  const galaxyMacro = macroIndex.resolveGalaxyMacro(options.galaxyMacro ?? DEFAULT_GALAXY_MACRO);
+
+  // 3. Factions and colors
+  emit('factions', 'Extrayendo facciones y colores oficiales...', 40);
+  const { factions, warnings: factionWarnings } = await extractX4Factions(vfs, localization);
+  warnings.push(...factionWarnings);
+
+  // 4. Galaxy, clusters, sectors, zones and connections
+  emit('galaxy', `Analizando galaxia (${galaxyMacro}) y clusters...`, 52);
+  const macroCache = new MacroDocumentCache(vfs, macroIndex, warnings);
+  const galaxyEl = await macroCache.getMacroElement(galaxyMacro, [
+    'maps/xu_ep2_universe/galaxy.xml',
+  ]);
+
+  if (!galaxyEl) {
+    warnings.push({
+      code: 'GALAXY_MACRO_NOT_FOUND',
+      message: `No se encontró el macro de galaxia "${galaxyMacro}" en el VFS.`,
+    });
+  }
+
+  const rawClusters: RawClusterMeta[] = [];
+  const clusterByConnName = new Map<string, RawClusterMeta>();
+  const sectorByConnName = new Map<string, RawSectorMeta>();
+  const sectorById = new Map<string, RawSectorMeta>();
+  const galaxyConnectionEls: Element[] = [];
+
+  if (galaxyEl) {
+    const connectionsContainer = findFirstChildByTag(galaxyEl, 'connections');
+    for (const connEl of getChildElementsByTag(connectionsContainer, 'connection')) {
+      const ref = (getAttr(connEl, 'ref') ?? '').toLowerCase();
+      const connName = (getAttr(connEl, 'name') ?? '').toLowerCase();
+
+      if (ref === 'clusters') {
+        const macroEl = findFirstChildByTag(connEl, 'macro');
+        const clusterMacroId = getAttr(macroEl, 'ref')?.trim().toLowerCase();
+        if (!clusterMacroId) continue;
+
+        const pos = readPosition2D(connEl);
+        const rawCluster: RawClusterMeta = {
+          id: clusterMacroId,
+          connectionName: connName || clusterMacroId,
+          x: pos.x,
+          y: -pos.z,
+          sectors: [],
+          highwayMacroRefs: [],
+        };
+        rawClusters.push(rawCluster);
+        if (connName) {
+          clusterByConnName.set(connName, rawCluster);
+        }
+        clusterByConnName.set(clusterMacroId, rawCluster);
+      } else {
+        galaxyConnectionEls.push(connEl);
+      }
+    }
+  }
+
+  // 5. Inspect each cluster -> sub-sectors -> zones & regions
+  emit('sectors', `Extrayendo sectores, zonas y puertas (${rawClusters.length} clusters)...`, 66);
+  const gateMetaByKey = new Map<string, GateZoneMeta>();
+  const intraClusterConnectionEls: Array<{ cluster: RawClusterMeta; connEl: Element }> = [];
+
+  for (const rawCluster of rawClusters) {
+    const clusterEl = await macroCache.getMacroElement(rawCluster.id, [
+      'maps/xu_ep2_universe/clusters.xml',
+    ]);
+    if (!clusterEl) {
+      warnings.push({
+        code: 'CLUSTER_MACRO_NOT_FOUND',
+        message: `No se encontró la definición del cluster "${rawCluster.id}".`,
+      });
+      continue;
+    }
+
+    const clusterConns = findFirstChildByTag(clusterEl, 'connections');
+    for (const connEl of getChildElementsByTag(clusterConns, 'connection')) {
+      const ref = (getAttr(connEl, 'ref') ?? '').toLowerCase();
+      const connName = (getAttr(connEl, 'name') ?? '').toLowerCase();
+      const macroEl = findFirstChildByTag(connEl, 'macro');
+      const macroRef = getAttr(macroEl, 'ref')?.trim().toLowerCase();
+
+      if (ref === 'sectors' && macroRef) {
+        const pos = readPosition2D(connEl);
+        const rawSector: RawSectorMeta = {
+          id: macroRef,
+          clusterId: rawCluster.id,
+          connectionName: connName || macroRef,
+          offsetX: pos.x,
+          offsetY: -pos.z,
+          zoneRefs: new Map(),
+          regionRefs: [],
+        };
+        rawCluster.sectors.push(rawSector);
+        sectorById.set(macroRef, rawSector);
+        if (connName) {
+          sectorByConnName.set(connName, rawSector);
+        }
+        sectorByConnName.set(macroRef, rawSector);
+      } else if (ref === 'superhighways' || ref === 'sectorhighways') {
+        if (macroRef) {
+          rawCluster.highwayMacroRefs.push(macroRef);
+        } else {
+          intraClusterConnectionEls.push({ cluster: rawCluster, connEl });
+        }
+      } else if (ref === 'destination' || getAttr(connEl, 'path')) {
+        intraClusterConnectionEls.push({ cluster: rawCluster, connEl });
+      }
+    }
+
+    // Load each sector macro for zones and resource regions
+    for (const rawSector of rawCluster.sectors) {
+      const sectorEl = await macroCache.getMacroElement(rawSector.id, [
+        'maps/xu_ep2_universe/sectors.xml',
+      ]);
+      if (!sectorEl) continue;
+
+      const sectorConns = findFirstChildByTag(sectorEl, 'connections');
+      for (const connEl of getChildElementsByTag(sectorConns, 'connection')) {
+        const ref = (getAttr(connEl, 'ref') ?? '').toLowerCase();
+        const connName = (getAttr(connEl, 'name') ?? '').toLowerCase();
+        const macroEl = findFirstChildByTag(connEl, 'macro');
+        const macroRef = getAttr(macroEl, 'ref')?.trim().toLowerCase();
+
+        if (ref === 'zones' && macroRef) {
+          rawSector.zoneRefs.set(connName || macroRef, macroRef);
+        } else if (ref === 'regions') {
+          const propsEl = findFirstChildByTag(macroEl ?? connEl, 'properties');
+          const regionEl =
+            findFirstChildByTag(propsEl, 'region') ?? findFirstChildByTag(connEl, 'region');
+          const regionRef = getAttr(regionEl, 'ref')?.trim().toLowerCase() ?? macroRef;
+          if (regionRef) {
+            rawSector.regionRefs.push(regionRef);
+          }
+        }
+      }
+
+      // Inspect zones to discover gate/accelerator/superhighway types and initial active status
+      for (const zoneMacroId of rawSector.zoneRefs.values()) {
+        const zoneEl = await macroCache.getMacroElement(zoneMacroId, [
+          'maps/xu_ep2_universe/zones.xml',
+        ]);
+        if (!zoneEl) continue;
+
+        const zoneConns = findFirstChildByTag(zoneEl, 'connections');
+        for (const zConn of getChildElementsByTag(zoneConns, 'connection')) {
+          const zRef = (getAttr(zConn, 'ref') ?? '').toLowerCase();
+          const zConnName = (getAttr(zConn, 'name') ?? '').toLowerCase();
+          const zMacroEl = findFirstChildByTag(zConn, 'macro');
+          const zMacroRef = (getAttr(zMacroEl, 'ref') ?? '').toLowerCase();
+
+          const isPortal =
+            zRef === 'gates' ||
+            zRef === 'accelerators' ||
+            zRef === 'superhighways' ||
+            zMacroRef.includes('gate') ||
+            zMacroRef.includes('accelerator') ||
+            zMacroRef.includes('superhighway');
+
+          if (!isPortal) continue;
+
+          const propsEl = findFirstChildByTag(zMacroEl ?? zConn, 'properties');
+          const gateEl = findFirstChildByTag(propsEl, 'gate');
+          const initiallyActive = parseBoolAttr(
+            gateEl ?? zMacroEl ?? zConn,
+            'active',
+            true,
+          );
+
+          const type = classifyConnectionType(`${zRef} ${zMacroRef} ${zConnName}`, 'jumpgate');
+          const meta: GateZoneMeta = {
+            sectorId: rawSector.id,
+            clusterId: rawSector.clusterId,
+            type,
+            initiallyActive,
+          };
+
+          if (zConnName) {
+            gateMetaByKey.set(`${rawSector.id}::${zConnName}`, meta);
+            gateMetaByKey.set(zConnName, meta);
+          }
+        }
+      }
+    }
+  }
+
+  // 6. Resolve connections (inter-cluster in galaxy.xml + intra-cluster in clusters.xml / highways)
+  const connectionsById = new Map<string, SectorConnection>();
+
+  const registerConnection = (
+    fromSectorId: string,
+    toSectorId: string,
+    type: ConnectionType,
+    initiallyActive: boolean,
+    bidirectional: boolean,
+  ) => {
+    if (fromSectorId === toSectorId) return;
+    const fromSector = sectorById.get(fromSectorId);
+    const toSector = sectorById.get(toSectorId);
+    if (!fromSector || !toSector) return;
+
+    const id = buildConnectionId(type, fromSectorId, toSectorId, bidirectional);
+    const existing = connectionsById.get(id);
+    if (existing) {
+      // If either side reports inactive, keep inactive; otherwise preserve active
+      existing.initiallyActive = existing.initiallyActive && initiallyActive;
+      return;
+    }
+
+    connectionsById.set(id, {
+      id,
+      type,
+      fromSectorId,
+      toSectorId,
+      fromClusterId: fromSector.clusterId,
+      toClusterId: toSector.clusterId,
+      intraCluster: fromSector.clusterId === toSector.clusterId,
+      initiallyActive,
+      bidirectional,
+    });
+  };
+
+  // 6a. Galaxy-level connections
+  for (const connEl of galaxyConnectionEls) {
+    const connName = getAttr(connEl, 'name') ?? '';
+    const ref = (getAttr(connEl, 'ref') ?? '').toLowerCase();
+    const pathA = getAttr(connEl, 'path');
+    const macroEl = findFirstChildByTag(connEl, 'macro');
+    const pathB = getAttr(macroEl, 'path');
+
+    if (pathA && pathB) {
+      const sideA = resolvePathToSectorAndGate(
+        pathA,
+        clusterByConnName,
+        sectorByConnName,
+        gateMetaByKey,
+      );
+      const sideB = resolvePathToSectorAndGate(
+        pathB,
+        clusterByConnName,
+        sectorByConnName,
+        gateMetaByKey,
+      );
+      if (sideA && sideB) {
+        const propsEl = findFirstChildByTag(macroEl ?? connEl, 'properties');
+        const gateEl = findFirstChildByTag(propsEl, 'gate');
+        const connActive = parseBoolAttr(gateEl ?? macroEl ?? connEl, 'active', true);
+        const initiallyActive =
+          connActive &&
+          (sideA.gateMeta?.initiallyActive ?? true) &&
+          (sideB.gateMeta?.initiallyActive ?? true);
+
+        const type =
+          sideA.gateMeta?.type ??
+          sideB.gateMeta?.type ??
+          classifyConnectionType(`${connName} ${ref} ${pathA} ${pathB}`, 'jumpgate');
+
+        registerConnection(sideA.sectorId, sideB.sectorId, type, initiallyActive, true);
+      }
+      continue;
+    }
+
+    // Highway macro referenced from galaxy.xml
+    const macroRef = getAttr(macroEl, 'ref')?.trim().toLowerCase();
+    if (macroRef && (ref.includes('highway') || macroRef.includes('highway'))) {
+      const hwEl = await macroCache.getMacroElement(macroRef, [
+        'maps/xu_ep2_universe/sechighways.xml',
+        'maps/xu_ep2_universe/zonehighways.xml',
+      ]);
+      if (hwEl) {
+        const hwConns = findFirstChildByTag(hwEl, 'connections');
+        let entryPath: string | null = null;
+        let exitPath: string | null = null;
+        for (const hc of getChildElementsByTag(hwConns, 'connection')) {
+          const hRef = (getAttr(hc, 'ref') ?? '').toLowerCase();
+          const hMacro = findFirstChildByTag(hc, 'macro');
+          const p = getAttr(hMacro, 'path') ?? getAttr(hc, 'path');
+          if (hRef === 'entrypoint') entryPath = p;
+          if (hRef === 'exitpoint') exitPath = p;
+        }
+        const sideA = resolvePathToSectorAndGate(
+          entryPath,
+          clusterByConnName,
+          sectorByConnName,
+          gateMetaByKey,
+        );
+        const sideB = resolvePathToSectorAndGate(
+          exitPath,
+          clusterByConnName,
+          sectorByConnName,
+          gateMetaByKey,
+        );
+        if (sideA && sideB) {
+          registerConnection(sideA.sectorId, sideB.sectorId, 'superhighway', true, true);
+        }
+      }
+    }
+  }
+
+  // 6b. Intra-cluster connections (direct path connections + superhighway macros)
+  for (const { connEl } of intraClusterConnectionEls) {
+    const connName = getAttr(connEl, 'name') ?? '';
+    const pathA = getAttr(connEl, 'path');
+    const macroEl = findFirstChildByTag(connEl, 'macro');
+    const pathB = getAttr(macroEl, 'path');
+    if (!pathA || !pathB) continue;
+
+    const sideA = resolvePathToSectorAndGate(
+      pathA,
+      clusterByConnName,
+      sectorByConnName,
+      gateMetaByKey,
+    );
+    const sideB = resolvePathToSectorAndGate(
+      pathB,
+      clusterByConnName,
+      sectorByConnName,
+      gateMetaByKey,
+    );
+    if (!sideA || !sideB) continue;
+
+    const initiallyActive =
+      parseBoolAttr(macroEl ?? connEl, 'active', true) &&
+      (sideA.gateMeta?.initiallyActive ?? true) &&
+      (sideB.gateMeta?.initiallyActive ?? true);
+
+    const type =
+      sideA.gateMeta?.type ??
+      sideB.gateMeta?.type ??
+      classifyConnectionType(`${connName} ${pathA} ${pathB}`, 'superhighway');
+
+    registerConnection(sideA.sectorId, sideB.sectorId, type, initiallyActive, true);
+  }
+
+  for (const rawCluster of rawClusters) {
+    for (const hwMacroRef of rawCluster.highwayMacroRefs) {
+      const hwEl = await macroCache.getMacroElement(hwMacroRef, [
+        'maps/xu_ep2_universe/sechighways.xml',
+        'maps/xu_ep2_universe/zonehighways.xml',
+      ]);
+      if (!hwEl) continue;
+
+      const hwConns = findFirstChildByTag(hwEl, 'connections');
+      let entryPath: string | null = null;
+      let exitPath: string | null = null;
+      for (const hc of getChildElementsByTag(hwConns, 'connection')) {
+        const hRef = (getAttr(hc, 'ref') ?? '').toLowerCase();
+        const hMacro = findFirstChildByTag(hc, 'macro');
+        const p = getAttr(hMacro, 'path') ?? getAttr(hc, 'path');
+        if (hRef === 'entrypoint') entryPath = p;
+        if (hRef === 'exitpoint') exitPath = p;
+      }
+
+      const sideA = resolvePathToSectorAndGate(
+        entryPath,
+        clusterByConnName,
+        sectorByConnName,
+        gateMetaByKey,
+      );
+      const sideB = resolvePathToSectorAndGate(
+        exitPath,
+        clusterByConnName,
+        sectorByConnName,
+        gateMetaByKey,
+      );
+      if (sideA && sideB) {
+        registerConnection(sideA.sectorId, sideB.sectorId, 'superhighway', true, true);
+      }
+    }
+  }
+
+  // 7. Map defaults, God owners, and Region resources
+  emit('resources', 'Calculando propietarios iniciales, luz solar y materias primas...', 82);
+  const [mapDefaults, godOwners, { catalog: resourceCatalog, warnings: resWarnings }] =
+    await Promise.all([
+      loadMapDefaults(vfs, localization, warnings),
+      loadGodSectorOwners(vfs, warnings),
+      loadX4RegionResources(vfs),
+    ]);
+  warnings.push(...resWarnings);
+
+  const clusters: ClusterDefinition[] = [];
+  const sectors: SectorDefinition[] = [];
+
+  for (const rawCluster of rawClusters) {
+    const clusterDefault = mapDefaults.get(rawCluster.id);
+    const firstSectorDefault = rawCluster.sectors[0]
+      ? mapDefaults.get(rawCluster.sectors[0].id)
+      : undefined;
+
+    const clusterName =
+      clusterDefault?.name ?? firstSectorDefault?.name ?? rawCluster.id;
+
+    clusters.push({
+      id: rawCluster.id,
+      name: clusterName,
+      x: rawCluster.x,
+      y: rawCluster.y,
+      sectorIds: rawCluster.sectors.map((s) => s.id),
+    });
+
+    for (const rawSector of rawCluster.sectors) {
+      const sectorDefault = mapDefaults.get(rawSector.id);
+      const godOwner = godOwners.get(rawSector.id) ?? null;
+
+      let ownerFactionId: string | null = null;
+      let ownerSource: SectorOwnerSource = 'none';
+
+      if (sectorDefault?.ownerFactionId) {
+        ownerFactionId = sectorDefault.ownerFactionId;
+        ownerSource = 'mapdefaults';
+      } else if (godOwner) {
+        ownerFactionId = godOwner;
+        ownerSource = 'god';
+      }
+
+      const sunlight = sectorDefault?.sunlight ?? clusterDefault?.sunlight ?? 100;
+      const resources = accumulateSectorResources(rawSector.regionRefs, resourceCatalog);
+
+      sectors.push({
+        id: rawSector.id,
+        clusterId: rawCluster.id,
+        name: sectorDefault?.name ?? clusterName,
+        offsetX: rawSector.offsetX,
+        offsetY: rawSector.offsetY,
+        ownerFactionId,
+        ownerSource,
+        sunlight,
+        resources,
+      });
+    }
+  }
+
+  clusters.sort((a, b) => a.id.localeCompare(b.id));
+  sectors.sort((a, b) => a.id.localeCompare(b.id));
+  const connections = Array.from(connectionsById.values()).sort((a, b) =>
+    a.id.localeCompare(b.id),
+  );
+
+  const hexMetrics = computeHexMetrics(clusters);
+
+  const universe: StaticUniverse = {
+    schemaVersion: STATIC_UNIVERSE_SCHEMA_VERSION,
+    generatedAt: new Date().toISOString(),
+    galaxyMacro,
+    extensions: summary.enabledExtensions.map((ext) => ({
+      id: ext.id,
+      name: ext.name,
+      version: ext.version,
+      isOfficialDlc: ext.isOfficialDlc,
+    })),
+    hexMetrics,
+    factions,
+    clusters,
+    sectors,
+    connections,
+    warnings,
+  };
+
+  return StaticUniverseSchema.parse(universe);
+}

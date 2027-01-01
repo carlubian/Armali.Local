@@ -5,6 +5,10 @@ import type {
   FenrirScreenId,
   FenrirWorkspaceStatus,
 } from '../../shared/config.js';
+import type {
+  FenrirIndexProgressEvent,
+  StaticUniverse,
+} from '../../shared/universe.js';
 import type { X4VfsSummary } from '../../shared/vfs.js';
 import type { FenrirSyncState } from '../hooks/useFenrirConfig.js';
 
@@ -15,6 +19,10 @@ export interface SectorInspectorAsideProps {
   localConfig: FenrirLocalConfigStatus | undefined;
   vfsSummary: X4VfsSummary | null | undefined;
   vfsLoading: boolean;
+  staticUniverse: StaticUniverse | null | undefined;
+  staticUniverseError: string | null | undefined;
+  isRefreshingUniverse: boolean;
+  indexProgress: FenrirIndexProgressEvent | null;
   sync: FenrirSyncState;
 }
 
@@ -25,8 +33,15 @@ export function SectorInspectorAside({
   localConfig,
   vfsSummary,
   vfsLoading,
+  staticUniverse,
+  staticUniverseError,
+  isRefreshingUniverse,
+  indexProgress,
   sync,
 }: SectorInspectorAsideProps) {
+  const extensionsList = staticUniverse?.extensions ?? vfsSummary?.enabledExtensions ?? [];
+  const totalWarnings = staticUniverse?.warnings.length ?? vfsSummary?.warnings.length ?? 0;
+
   return (
     <div className="flex flex-col gap-4 p-4 text-sm">
       <div className="flex items-center justify-between gap-2">
@@ -51,54 +66,85 @@ export function SectorInspectorAside({
         </div>
         <div className="flex items-center justify-between text-xs">
           <span style={{ color: 'var(--ink-muted)' }}>Estado</span>
-          <Pill hue={fenrirWorkspace?.staticUniverseExists ? 'mint' : 'neutral'} dot>
-            {fenrirWorkspace?.staticUniverseExists ? 'Indexado' : 'Sin indexar'}
+          <Pill
+            hue={
+              isRefreshingUniverse
+                ? 'sky'
+                : staticUniverse
+                  ? 'mint'
+                  : staticUniverseError
+                    ? 'apricot'
+                    : 'neutral'
+            }
+            dot
+          >
+            {isRefreshingUniverse
+              ? `Indexando (${indexProgress?.percent ?? 0}%)`
+              : staticUniverse
+                ? 'Indexado'
+                : staticUniverseError
+                  ? 'Error de validación'
+                  : 'Sin indexar'}
           </Pill>
         </div>
         <div className="flex items-center justify-between text-xs">
           <span style={{ color: 'var(--ink-muted)' }}>Sectores / Clusters</span>
-          <span>0 / 0</span>
+          <span>
+            {staticUniverse
+              ? `${staticUniverse.sectors.length} / ${staticUniverse.clusters.length}`
+              : '0 / 0'}
+          </span>
         </div>
+        <div className="flex items-center justify-between text-xs">
+          <span style={{ color: 'var(--ink-muted)' }}>Conexiones / Facciones</span>
+          <span>
+            {staticUniverse
+              ? `${staticUniverse.connections.length} / ${staticUniverse.factions.length}`
+              : '0 / 0'}
+          </span>
+        </div>
+        {staticUniverse && (
+          <div className="flex items-center justify-between text-xs">
+            <span style={{ color: 'var(--ink-muted)' }}>Último refresco</span>
+            <span>{new Date(staticUniverse.generatedAt).toLocaleString()}</span>
+          </div>
+        )}
         <div className="flex items-center justify-between text-xs">
           <span style={{ color: 'var(--ink-muted)' }}>Extensiones habilitadas</span>
           <span>
-            {vfsLoading
+            {vfsLoading && !staticUniverse
               ? 'Escaneando...'
-              : vfsSummary
-                ? `${vfsSummary.enabledExtensions.length}`
-                : '0'}
+              : `${extensionsList.length}`}
           </span>
         </div>
         {vfsSummary && (
-          <>
-            <div className="flex items-center justify-between text-xs">
-              <span style={{ color: 'var(--ink-muted)' }}>Catálogos base / Archivos VFS</span>
-              <span>
-                {vfsSummary.baseCatalogCount} / {vfsSummary.totalEntries.toLocaleString()}
-              </span>
-            </div>
-            {vfsSummary.enabledExtensions.length > 0 && (
-              <div className="mt-1 flex max-h-36 flex-col gap-1 overflow-y-auto pr-1">
-                {vfsSummary.enabledExtensions.map((ext) => (
-                  <div
-                    key={ext.id}
-                    className="flex items-center justify-between gap-2 text-xs"
-                    title={`${ext.id} (${ext.dirName})`}
-                  >
-                    <span className="truncate">{ext.name}</span>
-                    <Pill hue={ext.isOfficialDlc ? 'sky' : 'neutral'}>
-                      {ext.isOfficialDlc ? 'DLC' : 'Mod'}
-                    </Pill>
-                  </div>
-                ))}
+          <div className="flex items-center justify-between text-xs">
+            <span style={{ color: 'var(--ink-muted)' }}>Catálogos base / Archivos VFS</span>
+            <span>
+              {vfsSummary.baseCatalogCount} / {vfsSummary.totalEntries.toLocaleString()}
+            </span>
+          </div>
+        )}
+        {extensionsList.length > 0 && (
+          <div className="mt-1 flex max-h-36 flex-col gap-1 overflow-y-auto pr-1">
+            {extensionsList.map((ext) => (
+              <div
+                key={ext.id}
+                className="flex items-center justify-between gap-2 text-xs"
+                title={ext.version ? `${ext.id} (v${ext.version})` : ext.id}
+              >
+                <span className="truncate">{ext.name}</span>
+                <Pill hue={ext.isOfficialDlc ? 'sky' : 'neutral'}>
+                  {ext.isOfficialDlc ? 'DLC' : 'Mod'}
+                </Pill>
               </div>
-            )}
-            {vfsSummary.warnings.length > 0 && (
-              <div className="text-xs" style={{ color: 'var(--apricot-ink, #f59e0b)' }}>
-                {vfsSummary.warnings.length} aviso(s) en el VFS
-              </div>
-            )}
-          </>
+            ))}
+          </div>
+        )}
+        {totalWarnings > 0 && (
+          <div className="text-xs" style={{ color: 'var(--apricot-ink, #f59e0b)' }}>
+            {totalWarnings} aviso(s) durante el escaneo/indexado
+          </div>
         )}
       </div>
 

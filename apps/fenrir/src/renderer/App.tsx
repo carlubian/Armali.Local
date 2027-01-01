@@ -4,6 +4,7 @@ import {
   Button,
   Icon,
   Pill,
+  Progress,
   Ribbon,
   StatusBar,
   TopBar,
@@ -44,26 +45,37 @@ export function App() {
   const {
     workspaceQuery,
     fenrirWorkspaceQuery,
+    staticUniverseQuery,
     localConfigQuery,
     vfsSummaryQuery,
     setWorkspacePathMutation,
     saveLocalConfigMutation,
     saveWorkspaceConfigMutation,
+    refreshStaticUniverseMutation,
     detectX4PathsMutation,
     openWorkspaceFolderMutation,
     pickDirectory,
     pickWorkspaceDirectory,
     sync,
+    indexProgress,
   } = useFenrirConfig();
 
   const ws = workspaceQuery.data;
   const fenrirWs = fenrirWorkspaceQuery.data;
   const localCfg = localConfigQuery.data;
   const vfsSummary = vfsSummaryQuery.data;
+  const staticUniverse = staticUniverseQuery.data?.universe ?? null;
+  const staticUniverseError = staticUniverseQuery.data?.validationError ?? null;
 
   const activeConfig = fenrirWs?.config ?? DEFAULT_FENRIR_WORKSPACE_CONFIG;
   const currentHighlight = activeConfig.map.defaultHighlight;
   const differentiateConnectionTypes = activeConfig.map.differentiateConnectionTypes;
+
+  const canRefreshStaticUniverse = Boolean(
+    ws?.exists &&
+      localCfg?.installCheck.exists &&
+      !refreshStaticUniverseMutation.isPending,
+  );
 
   const updateMapPreferences = (
     patch: Partial<typeof activeConfig.map>,
@@ -137,11 +149,13 @@ export function App() {
               label: 'Datos',
               items: [
                 {
-                  label: 'Refrescar datos',
+                  label: refreshStaticUniverseMutation.isPending
+                    ? 'Indexando...'
+                    : 'Refrescar datos',
                   icon: 'database',
                   hue: 'sky',
-                  disabled: true,
-                  onSelect: () => undefined,
+                  disabled: !canRefreshStaticUniverse,
+                  onSelect: () => refreshStaticUniverseMutation.mutate(),
                 },
                 {
                   label: 'Configurar rutas',
@@ -254,6 +268,8 @@ export function App() {
     highlightMenu,
     saveColorMode,
     ws?.exists,
+    canRefreshStaticUniverse,
+    refreshStaticUniverseMutation.isPending,
     openWorkspaceFolderMutation.isPending,
   ]);
 
@@ -264,7 +280,13 @@ export function App() {
       localCfg?.userDataCheck.exists,
   );
 
-  const validationWarning = fenrirWs?.validationError || localCfg?.validationError || null;
+  const validationWarning =
+    fenrirWs?.validationError ||
+    localCfg?.validationError ||
+    staticUniverseError ||
+    (refreshStaticUniverseMutation.error instanceof Error
+      ? refreshStaticUniverseMutation.error.message
+      : null);
 
   return (
     <div data-hue="sky" className="h-full w-full">
@@ -299,6 +321,10 @@ export function App() {
             localConfig={localCfg}
             vfsSummary={vfsSummary}
             vfsLoading={vfsSummaryQuery.isFetching}
+            staticUniverse={staticUniverse}
+            staticUniverseError={staticUniverseError}
+            isRefreshingUniverse={refreshStaticUniverseMutation.isPending}
+            indexProgress={indexProgress}
             sync={sync}
           />
         }
@@ -317,13 +343,31 @@ export function App() {
               </span>
             }
           >
-            <span>
-              {screen === 'plan' ? 'Planear partida' : 'Analizar partida'} · 0 sectores · 0
-              facciones
-              {sync.lastEventAt
-                ? ` · Sync: ${new Date(sync.lastEventAt).toLocaleTimeString()}`
-                : ''}
-            </span>
+            {refreshStaticUniverseMutation.isPending && indexProgress ? (
+              <div className="flex items-center gap-3">
+                <div className="w-32">
+                  <Progress
+                    value={indexProgress.percent}
+                    max={100}
+                    hue="sky"
+                    label={indexProgress.message}
+                  />
+                </div>
+                <span>{indexProgress.message}</span>
+              </div>
+            ) : (
+              <span>
+                {screen === 'plan' ? 'Planear partida' : 'Analizar partida'} ·{' '}
+                {staticUniverse?.sectors.length ?? 0} sectores ·{' '}
+                {staticUniverse?.factions.length ?? 0} facciones
+                {staticUniverse
+                  ? ` · Índice: ${new Date(staticUniverse.generatedAt).toLocaleString()}`
+                  : ''}
+                {sync.lastEventAt
+                  ? ` · Sync: ${new Date(sync.lastEventAt).toLocaleTimeString()}`
+                  : ''}
+              </span>
+            )}
           </StatusBar>
         }
       >
@@ -340,21 +384,26 @@ export function App() {
         >
           <div className="flex h-full w-full flex-col items-center justify-center p-8">
             <div className="flex max-w-xl flex-col gap-5 text-center">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl" style={{ background: 'rgba(56, 189, 248, 0.14)' }}>
+              <div
+                className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl"
+                style={{ background: 'rgba(56, 189, 248, 0.14)' }}
+              >
                 <Icon name="share-network" size={26} tone="duotone" />
               </div>
 
               <div className="flex flex-col gap-1.5">
                 <h2 className="text-lg font-semibold">
                   {screen === 'plan'
-                    ? 'Fenrir X4 — Motor VFS activo (Fase 1)'
-                    : 'Modo Analizar partida (Fase 1)'}
+                    ? staticUniverse
+                      ? 'Universo estático indexado (Fase 2)'
+                      : 'Fenrir X4 — Indexador estático listo (Fase 2)'
+                    : 'Modo Analizar partida (Fase 2)'}
                 </h2>
                 <p className="text-sm leading-relaxed" style={{ color: 'var(--ink-muted)' }}>
                   {screen === 'plan'
-                    ? vfsSummary
-                      ? `VFS listo: ${vfsSummary.baseCatalogCount} catálogos base, ${vfsSummary.enabledExtensions.length} extensiones habilitadas y ${vfsSummary.totalEntries.toLocaleString()} rutas indexadas en memoria. El indexador de universo y el mapa hexagonal llegarán en las Fases 2–3.`
-                      : 'El motor VFS de X4 (.cat/.dat, archivos sueltos y parches XML diff) está listo. Configura las rutas de X4 para escanear tu instalación.'
+                    ? staticUniverse
+                      ? `Galaxia "${staticUniverse.galaxyMacro}" indexada en OneDrive con ${staticUniverse.clusters.length} clusters, ${staticUniverse.sectors.length} sectores, ${staticUniverse.connections.length} conexiones y ${staticUniverse.factions.length} facciones. El mapa hexagonal interactivo se conectará a este índice en la Fase 3.`
+                      : 'Usa "Refrescar datos" en la barra superior para indexar el juego base, DLCs y extensiones habilitadas en static-universe.json.'
                     : 'Aquí se superpondrán los propietarios actuales y las relaciones diplomáticas de tus partidas guardadas (.xml.gz / .xml) en la Fase 4.'}
                 </p>
               </div>
@@ -367,7 +416,7 @@ export function App() {
                     border: '1px solid rgba(231, 76, 60, 0.3)',
                   }}
                 >
-                  <strong>Aviso de validación de configuración:</strong> {validationWarning}
+                  <strong>Aviso:</strong> {validationWarning}
                 </div>
               )}
 
@@ -395,35 +444,47 @@ export function App() {
                   </Pill>
                 </div>
                 <div className="flex flex-col gap-1">
-                  <span style={{ color: 'var(--ink-muted)' }}>Datos usuario X4</span>
-                  <Pill hue={localCfg?.userDataCheck.exists ? 'mint' : 'apricot'} dot>
-                    {localCfg?.userDataCheck.exists
-                      ? 'Detectados'
-                      : localCfg?.config.x4UserDataPath
-                        ? 'Revisar ruta'
-                        : 'Sin configurar'}
+                  <span style={{ color: 'var(--ink-muted)' }}>Índice estático</span>
+                  <Pill hue={staticUniverse ? 'mint' : 'neutral'} dot>
+                    {staticUniverse
+                      ? `${staticUniverse.sectors.length} sectores`
+                      : 'Pendiente'}
                   </Pill>
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-center gap-3">
-                <Button
-                  variant={allPathsReady ? 'secondary' : 'primary'}
-                  icon="gear-six"
-                  onClick={() => setPathsDialogOpen(true)}
-                >
-                  {allPathsReady ? 'Revisar rutas' : 'Configurar rutas'}
-                </Button>
-                {ws?.exists && (
+              {staticUniverse && staticUniverse.factions.length > 0 && screen === 'plan' && (
+                <div className="flex flex-wrap items-center justify-center gap-1.5">
+                  {staticUniverse.factions.slice(0, 12).map((faction) => (
+                    <span
+                      key={faction.id}
+                      className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs"
+                      style={{
+                        background: 'rgba(255, 255, 255, 0.04)',
+                        border: '1px solid rgba(255, 255, 255, 0.08)',
+                      }}
+                    >
+                      <span
+                        className="h-2.5 w-2.5 rounded-full"
+                        style={{ backgroundColor: faction.color.hex }}
+                      />
+                      <span>{faction.name}</span>
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {!allPathsReady && (
+                <div className="flex flex-wrap items-center justify-center gap-3">
                   <Button
-                    variant="secondary"
-                    icon="folder-open"
-                    onClick={() => openWorkspaceFolderMutation.mutate()}
+                    variant="primary"
+                    icon="gear-six"
+                    onClick={() => setPathsDialogOpen(true)}
                   >
-                    Abrir carpeta fenrir/
+                    Configurar rutas
                   </Button>
-                )}
-              </div>
+                </div>
+              )}
             </div>
           </div>
         </Window>

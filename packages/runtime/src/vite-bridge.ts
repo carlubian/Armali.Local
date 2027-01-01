@@ -167,7 +167,7 @@ export function armaliDevBridgePlugin(
 
           try {
             const { input } = await readJsonBody(req);
-            const data = await handler(input);
+            const data = await handler(input, { emitEvent: broadcast });
             if (method === 'workspace:setPath') {
               await syncWatcher();
               broadcast({ type: 'workspace:updated', payload: data });

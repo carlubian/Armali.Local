@@ -18,12 +18,17 @@ export interface WorkspaceChangedPayload {
 }
 
 export interface ArmaliEvent {
-  type: 'workspace:changed' | 'workspace:updated';
+  type: 'workspace:changed' | 'workspace:updated' | (string & {});
   payload?: unknown;
+}
+
+export interface RpcHandlerContext {
+  emitEvent: (event: ArmaliEvent) => void;
 }
 
 export type RpcHandler<TInput = unknown, TOutput = unknown> = (
   input: TInput,
+  context?: RpcHandlerContext,
 ) => Promise<TOutput> | TOutput;
 
 export type RpcHandlerMap = Record<string, RpcHandler<any, any>>;

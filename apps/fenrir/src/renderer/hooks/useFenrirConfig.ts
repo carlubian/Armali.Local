@@ -9,6 +9,11 @@ import type {
   FenrirWorkspaceStatus,
   UpdateFenrirLocalConfigInput,
 } from '../../shared/config.js';
+import type {
+  FenrirIndexProgressEvent,
+  StaticUniverse,
+  StaticUniverseLoadResult,
+} from '../../shared/universe.js';
 import type { X4VfsSummary } from '../../shared/vfs.js';
 
 export interface FenrirSyncState {
@@ -24,6 +29,7 @@ export function useFenrirConfig() {
     lastEventAt: null,
     lastChange: null,
   });
+  const [indexProgress, setIndexProgress] = useState<FenrirIndexProgressEvent | null>(null);
 
   const workspaceQuery = useQuery({
     queryKey: ['workspace'],
@@ -37,6 +43,12 @@ export function useFenrirConfig() {
   const fenrirWorkspaceQuery = useQuery({
     queryKey: ['fenrir', 'workspaceStatus', workspaceQuery.data?.workspacePath],
     queryFn: () => invokeRpc<FenrirWorkspaceStatus>('fenrir:initWorkspace'),
+    enabled: workspaceExists,
+  });
+
+  const staticUniverseQuery = useQuery({
+    queryKey: ['fenrir', 'staticUniverse', workspaceQuery.data?.workspacePath],
+    queryFn: () => invokeRpc<StaticUniverseLoadResult>('fenrir:getStaticUniverse'),
     enabled: workspaceExists,
   });
 
@@ -63,6 +75,7 @@ export function useFenrirConfig() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['workspace'] });
       void queryClient.invalidateQueries({ queryKey: ['fenrir', 'workspaceStatus'] });
+      void queryClient.invalidateQueries({ queryKey: ['fenrir', 'staticUniverse'] });
     },
   });
 
@@ -92,6 +105,29 @@ export function useFenrirConfig() {
     },
   });
 
+  const refreshStaticUniverseMutation = useMutation({
+    mutationFn: async () => {
+      setIndexProgress({
+        stage: 'vfs',
+        message: 'Iniciando indexado del universo estático...',
+        percent: 2,
+      });
+      return invokeRpc<StaticUniverse>('fenrir:refreshStaticUniverse');
+    },
+    onSuccess: (universe) => {
+      queryClient.setQueryData<StaticUniverseLoadResult>(
+        ['fenrir', 'staticUniverse', workspaceQuery.data?.workspacePath],
+        { universe, validationError: null },
+      );
+      void queryClient.invalidateQueries({ queryKey: ['fenrir', 'workspaceStatus'] });
+      void queryClient.invalidateQueries({ queryKey: ['fenrir', 'vfsSummary'] });
+      setIndexProgress(null);
+    },
+    onError: () => {
+      setIndexProgress(null);
+    },
+  });
+
   const detectX4PathsMutation = useMutation({
     mutationFn: () => invokeRpc<DetectedX4Paths>('fenrir:detectX4Paths'),
   });
@@ -105,9 +141,18 @@ export function useFenrirConfig() {
     setSync((prev) => ({ ...prev, connected: true }));
 
     return subscribeArmaliEvents((event) => {
+      if (event.type === 'fenrir:indexProgress') {
+        const payload = (event.payload ?? null) as FenrirIndexProgressEvent | null;
+        if (payload) {
+          setIndexProgress(payload);
+        }
+        return;
+      }
+
       if (event.type === 'workspace:updated') {
         void queryClient.invalidateQueries({ queryKey: ['workspace'] });
         void queryClient.invalidateQueries({ queryKey: ['fenrir', 'workspaceStatus'] });
+        void queryClient.invalidateQueries({ queryKey: ['fenrir', 'staticUniverse'] });
         return;
       }
 
@@ -119,6 +164,7 @@ export function useFenrirConfig() {
           lastChange: payload,
         });
         void queryClient.invalidateQueries({ queryKey: ['fenrir', 'workspaceStatus'] });
+        void queryClient.invalidateQueries({ queryKey: ['fenrir', 'staticUniverse'] });
       }
     });
   }, [queryClient]);
@@ -134,6 +180,7 @@ export function useFenrirConfig() {
     if (info) {
       void queryClient.invalidateQueries({ queryKey: ['workspace'] });
       void queryClient.invalidateQueries({ queryKey: ['fenrir', 'workspaceStatus'] });
+      void queryClient.invalidateQueries({ queryKey: ['fenrir', 'staticUniverse'] });
     }
     return info;
   };
@@ -141,15 +188,18 @@ export function useFenrirConfig() {
   return {
     workspaceQuery,
     fenrirWorkspaceQuery,
+    staticUniverseQuery,
     localConfigQuery,
     vfsSummaryQuery,
     setWorkspacePathMutation,
     saveLocalConfigMutation,
     saveWorkspaceConfigMutation,
+    refreshStaticUniverseMutation,
     detectX4PathsMutation,
     openWorkspaceFolderMutation,
     pickDirectory,
     pickWorkspaceDirectory,
     sync,
+    indexProgress,
   };
 }
