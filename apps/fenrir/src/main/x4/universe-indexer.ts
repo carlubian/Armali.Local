@@ -457,6 +457,7 @@ export async function indexStaticUniverse(
   }
 
   const rawClusters: RawClusterMeta[] = [];
+  const rawClusterById = new Map<string, RawClusterMeta>();
   const clusterByConnName = new Map<string, RawClusterMeta>();
   const sectorByConnName = new Map<string, RawSectorMeta>();
   const sectorById = new Map<string, RawSectorMeta>();
@@ -474,6 +475,16 @@ export async function indexStaticUniverse(
         if (!clusterMacroId) continue;
 
         const pos = readPosition2D(connEl);
+        const existingCluster = rawClusterById.get(clusterMacroId);
+        if (existingCluster) {
+          existingCluster.x = pos.x;
+          existingCluster.y = -pos.z;
+          if (connName) {
+            clusterByConnName.set(connName, existingCluster);
+          }
+          continue;
+        }
+
         const rawCluster: RawClusterMeta = {
           id: clusterMacroId,
           connectionName: connName || clusterMacroId,
@@ -483,6 +494,7 @@ export async function indexStaticUniverse(
           highwayMacroRefs: [],
         };
         rawClusters.push(rawCluster);
+        rawClusterById.set(clusterMacroId, rawCluster);
         if (connName) {
           clusterByConnName.set(connName, rawCluster);
         }
@@ -519,6 +531,16 @@ export async function indexStaticUniverse(
 
       if (ref === 'sectors' && macroRef) {
         const pos = readPosition2D(connEl);
+        const existingSector = sectorById.get(macroRef);
+        if (existingSector) {
+          existingSector.offsetX = pos.x;
+          existingSector.offsetY = -pos.z;
+          if (connName) {
+            sectorByConnName.set(connName, existingSector);
+          }
+          continue;
+        }
+
         const rawSector: RawSectorMeta = {
           id: macroRef,
           clusterId: rawCluster.id,

@@ -243,6 +243,17 @@ describe('map/geometry', () => {
     assert.ok(subs[1]!.y > subs[2]!.y);
   });
 
+  it('deduplicates repeated cluster and sector IDs defensively', () => {
+    const universe = createSampleUniverse();
+    universe.clusters.push({ ...universe.clusters[0]! });
+    universe.sectors.push({ ...universe.sectors[0]! });
+
+    const layout = buildGalaxyMapLayout(universe);
+    assert.equal(layout.clusters.length, 2);
+    assert.equal(layout.sectors.length, 4);
+    assert.equal(layout.sectorById.get('sector_argon_prime')!.isSubSector, false);
+  });
+
   it('converts world/screen coordinates and keeps cursor point fixed when zooming', () => {
     const universe = createSampleUniverse();
     const layout = buildGalaxyMapLayout(universe);

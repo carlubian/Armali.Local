@@ -92,7 +92,10 @@ export function buildGalaxyMapLayout(universe: StaticUniverse): GalaxyMapLayout 
   const outerRadius = hexRadius * 0.94;
 
   const sectorsByCluster = new Map<string, SectorDefinition[]>();
+  const seenSectorIds = new Set<string>();
   for (const sector of universe.sectors) {
+    if (seenSectorIds.has(sector.id)) continue;
+    seenSectorIds.add(sector.id);
     let list = sectorsByCluster.get(sector.clusterId);
     if (!list) {
       list = [];
@@ -112,6 +115,7 @@ export function buildGalaxyMapLayout(universe: StaticUniverse): GalaxyMapLayout 
   let maxY = Number.NEGATIVE_INFINITY;
 
   for (const cluster of universe.clusters) {
+    if (clusterById.has(cluster.id)) continue;
     const clusterSectors = sectorsByCluster.get(cluster.id) ?? [];
     const isMultiSector = clusterSectors.length > 1;
 
