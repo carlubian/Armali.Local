@@ -9,6 +9,7 @@ import type {
   FenrirWorkspaceStatus,
   UpdateFenrirLocalConfigInput,
 } from '../../shared/config.js';
+import type { X4VfsSummary } from '../../shared/vfs.js';
 
 export interface FenrirSyncState {
   connected: boolean;
@@ -44,6 +45,19 @@ export function useFenrirConfig() {
     queryFn: () => invokeRpc<FenrirLocalConfigStatus>('fenrir:getLocalConfig'),
   });
 
+  const canInspectVfs = Boolean(localConfigQuery.data?.installCheck.exists);
+
+  const vfsSummaryQuery = useQuery({
+    queryKey: [
+      'fenrir',
+      'vfsSummary',
+      localConfigQuery.data?.config.x4InstallPath,
+      localConfigQuery.data?.config.x4UserDataPath,
+    ],
+    queryFn: () => invokeRpc<X4VfsSummary | null>('fenrir:inspectX4Vfs'),
+    enabled: canInspectVfs,
+  });
+
   const setWorkspacePathMutation = useMutation({
     mutationFn: (workspacePath: string) => workspaceClient.setPath(workspacePath),
     onSuccess: () => {
@@ -60,6 +74,7 @@ export function useFenrirConfig() {
       ),
     onSuccess: (updated) => {
       queryClient.setQueryData(['fenrir', 'localConfig'], updated);
+      void queryClient.invalidateQueries({ queryKey: ['fenrir', 'vfsSummary'] });
     },
   });
 
@@ -127,6 +142,7 @@ export function useFenrirConfig() {
     workspaceQuery,
     fenrirWorkspaceQuery,
     localConfigQuery,
+    vfsSummaryQuery,
     setWorkspacePathMutation,
     saveLocalConfigMutation,
     saveWorkspaceConfigMutation,

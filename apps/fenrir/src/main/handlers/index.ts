@@ -3,6 +3,7 @@ import {
   createFenrirConfigHandlers,
   type FenrirPlatformCapabilities,
 } from './config.js';
+import { createFenrirVfsHandlers } from './vfs.js';
 
 /**
  * Composes all RPC handlers for Fenrir.
@@ -10,5 +11,6 @@ import {
 export function createFenrirHandlers(platform: FenrirPlatformCapabilities = {}): RpcHandlerMap {
   return {
     ...createFenrirConfigHandlers(platform),
+    ...createFenrirVfsHandlers(),
   };
 }

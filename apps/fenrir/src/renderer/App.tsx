@@ -45,6 +45,7 @@ export function App() {
     workspaceQuery,
     fenrirWorkspaceQuery,
     localConfigQuery,
+    vfsSummaryQuery,
     setWorkspacePathMutation,
     saveLocalConfigMutation,
     saveWorkspaceConfigMutation,
@@ -58,6 +59,7 @@ export function App() {
   const ws = workspaceQuery.data;
   const fenrirWs = fenrirWorkspaceQuery.data;
   const localCfg = localConfigQuery.data;
+  const vfsSummary = vfsSummaryQuery.data;
 
   const activeConfig = fenrirWs?.config ?? DEFAULT_FENRIR_WORKSPACE_CONFIG;
   const currentHighlight = activeConfig.map.defaultHighlight;
@@ -295,6 +297,8 @@ export function App() {
             workspace={ws}
             fenrirWorkspace={fenrirWs}
             localConfig={localCfg}
+            vfsSummary={vfsSummary}
+            vfsLoading={vfsSummaryQuery.isFetching}
             sync={sync}
           />
         }
@@ -343,12 +347,14 @@ export function App() {
               <div className="flex flex-col gap-1.5">
                 <h2 className="text-lg font-semibold">
                   {screen === 'plan'
-                    ? 'Fenrir X4 — Entorno inicializado (Fase 0)'
-                    : 'Modo Analizar partida (Fase 0)'}
+                    ? 'Fenrir X4 — Motor VFS activo (Fase 1)'
+                    : 'Modo Analizar partida (Fase 1)'}
                 </h2>
                 <p className="text-sm leading-relaxed" style={{ color: 'var(--ink-muted)' }}>
                   {screen === 'plan'
-                    ? 'La aplicación base, la configuración local de X4 y el workspace sincronizado en OneDrive están listos. El motor de lectura de X4 y el mapa interactivo hexagonal llegarán en las Fases 1–3.'
+                    ? vfsSummary
+                      ? `VFS listo: ${vfsSummary.baseCatalogCount} catálogos base, ${vfsSummary.enabledExtensions.length} extensiones habilitadas y ${vfsSummary.totalEntries.toLocaleString()} rutas indexadas en memoria. El indexador de universo y el mapa hexagonal llegarán en las Fases 2–3.`
+                      : 'El motor VFS de X4 (.cat/.dat, archivos sueltos y parches XML diff) está listo. Configura las rutas de X4 para escanear tu instalación.'
                     : 'Aquí se superpondrán los propietarios actuales y las relaciones diplomáticas de tus partidas guardadas (.xml.gz / .xml) en la Fase 4.'}
                 </p>
               </div>

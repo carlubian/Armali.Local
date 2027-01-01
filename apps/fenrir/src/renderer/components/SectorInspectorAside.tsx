@@ -5,6 +5,7 @@ import type {
   FenrirScreenId,
   FenrirWorkspaceStatus,
 } from '../../shared/config.js';
+import type { X4VfsSummary } from '../../shared/vfs.js';
 import type { FenrirSyncState } from '../hooks/useFenrirConfig.js';
 
 export interface SectorInspectorAsideProps {
@@ -12,6 +13,8 @@ export interface SectorInspectorAsideProps {
   workspace: WorkspaceInfo | undefined;
   fenrirWorkspace: FenrirWorkspaceStatus | undefined;
   localConfig: FenrirLocalConfigStatus | undefined;
+  vfsSummary: X4VfsSummary | null | undefined;
+  vfsLoading: boolean;
   sync: FenrirSyncState;
 }
 
@@ -20,6 +23,8 @@ export function SectorInspectorAside({
   workspace,
   fenrirWorkspace,
   localConfig,
+  vfsSummary,
+  vfsLoading,
   sync,
 }: SectorInspectorAsideProps) {
   return (
@@ -55,9 +60,46 @@ export function SectorInspectorAside({
           <span>0 / 0</span>
         </div>
         <div className="flex items-center justify-between text-xs">
-          <span style={{ color: 'var(--ink-muted)' }}>Extensiones cargadas</span>
-          <span>0</span>
+          <span style={{ color: 'var(--ink-muted)' }}>Extensiones habilitadas</span>
+          <span>
+            {vfsLoading
+              ? 'Escaneando...'
+              : vfsSummary
+                ? `${vfsSummary.enabledExtensions.length}`
+                : '0'}
+          </span>
         </div>
+        {vfsSummary && (
+          <>
+            <div className="flex items-center justify-between text-xs">
+              <span style={{ color: 'var(--ink-muted)' }}>Catálogos base / Archivos VFS</span>
+              <span>
+                {vfsSummary.baseCatalogCount} / {vfsSummary.totalEntries.toLocaleString()}
+              </span>
+            </div>
+            {vfsSummary.enabledExtensions.length > 0 && (
+              <div className="mt-1 flex max-h-36 flex-col gap-1 overflow-y-auto pr-1">
+                {vfsSummary.enabledExtensions.map((ext) => (
+                  <div
+                    key={ext.id}
+                    className="flex items-center justify-between gap-2 text-xs"
+                    title={`${ext.id} (${ext.dirName})`}
+                  >
+                    <span className="truncate">{ext.name}</span>
+                    <Pill hue={ext.isOfficialDlc ? 'sky' : 'neutral'}>
+                      {ext.isOfficialDlc ? 'DLC' : 'Mod'}
+                    </Pill>
+                  </div>
+                ))}
+              </div>
+            )}
+            {vfsSummary.warnings.length > 0 && (
+              <div className="text-xs" style={{ color: 'var(--apricot-ink, #f59e0b)' }}>
+                {vfsSummary.warnings.length} aviso(s) en el VFS
+              </div>
+            )}
+          </>
+        )}
       </div>
 
       {screen === 'save' && (

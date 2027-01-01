@@ -19,8 +19,10 @@
     "@armali/ui": "workspace:*",
     "@armali/workspace": "workspace:*",
     "@tanstack/react-query": "catalog:",
+    "@xmldom/xmldom": "^0.9.12",
     "react": "catalog:",
     "react-dom": "catalog:",
+    "xpath": "^0.1.0",
     "zod": "catalog:",
     "zustand": "catalog:"
   },
