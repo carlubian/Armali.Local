@@ -22,8 +22,10 @@ import { useFenrirConfig } from './hooks/useFenrirConfig.js';
 import {
   GalaxyMapCanvas,
   type GalaxyMapCanvasHandle,
+  type GalaxyMapSaveOverlay,
 } from './components/GalaxyMapCanvas.js';
 import { PathsConfigDialog } from './components/PathsConfigDialog.js';
+import { SavePickerDialog } from './components/SavePickerDialog.js';
 import { SectorInspectorAside } from './components/SectorInspectorAside.js';
 import { HIGHLIGHT_OPTIONS } from './map/highlights.js';
 
@@ -31,7 +33,10 @@ export function App() {
   const mode = getRuntimeMode();
   const [screen, setScreen] = useState<FenrirScreenId>('plan');
   const [pathsDialogOpen, setPathsDialogOpen] = useState(false);
+  const [savePickerOpen, setSavePickerOpen] = useState(false);
+  const [activeSaveKey, setActiveSaveKey] = useState<string | null>(null);
   const [saveColorMode, setSaveColorMode] = useState<SaveMapColorMode>('owner');
+  const [referenceFactionId, setReferenceFactionId] = useState<string>('player');
   const [selectedSectorId, setSelectedSectorId] = useState<string | null>(null);
   const mapRef = useRef<GalaxyMapCanvasHandle | null>(null);
 
@@ -41,17 +46,23 @@ export function App() {
     staticUniverseQuery,
     localConfigQuery,
     vfsSummaryQuery,
+    savesCatalogQuery,
+    activeSaveQuery,
     setWorkspacePathMutation,
     saveLocalConfigMutation,
     saveWorkspaceConfigMutation,
     refreshStaticUniverseMutation,
+    analyzeSaveMutation,
+    deleteSaveSummaryMutation,
     detectX4PathsMutation,
     openWorkspaceFolderMutation,
     pickDirectory,
+    pickSaveFile,
     pickWorkspaceDirectory,
     sync,
     indexProgress,
-  } = useFenrirConfig();
+    saveAnalyzeProgress,
+  } = useFenrirConfig(activeSaveKey);
 
   const ws = workspaceQuery.data;
   const fenrirWs = fenrirWorkspaceQuery.data;
@@ -59,6 +70,14 @@ export function App() {
   const vfsSummary = vfsSummaryQuery.data;
   const staticUniverse = staticUniverseQuery.data?.universe ?? null;
   const staticUniverseError = staticUniverseQuery.data?.validationError ?? null;
+  const savesCatalog = savesCatalogQuery.data;
+  const activeSave = activeSaveQuery.data?.summary ?? null;
+  const activeSaveError = activeSaveQuery.data?.validationError ?? null;
+
+  const activeCatalogItem = useMemo(
+    () => savesCatalog?.items.find((item) => item.saveKey === activeSaveKey) ?? null,
+    [savesCatalog, activeSaveKey],
+  );
 
   // Clear selection if universe reloads without the currently selected sector
   useEffect(() => {
@@ -98,6 +117,52 @@ export function App() {
     mapRef.current?.focusSector(sectorId);
   }, []);
 
+  const handleAnalyzeLocalSave = useCallback(
+    async (input: { filePath?: string; saveKey?: string; force?: boolean }) => {
+      const summary = await analyzeSaveMutation.mutateAsync(input);
+      setActiveSaveKey(summary.saveKey);
+    },
+    [analyzeSaveMutation],
+  );
+
+  const handleLoadManualFile = useCallback(async () => {
+    if (mode === 'electron') {
+      try {
+        const picked = await pickSaveFile();
+        if (picked) {
+          await handleAnalyzeLocalSave({ filePath: picked, force: false });
+        }
+      } catch {
+        setSavePickerOpen(true);
+      }
+      return;
+    }
+    setSavePickerOpen(true);
+  }, [mode, pickSaveFile, handleAnalyzeLocalSave]);
+
+  const handleReanalyzeActiveSave = useCallback(() => {
+    if (!activeSaveKey || analyzeSaveMutation.isPending) return;
+    void handleAnalyzeLocalSave({
+      saveKey: activeSaveKey,
+      filePath: activeCatalogItem?.localFile?.filePath,
+      force: true,
+    });
+  }, [activeSaveKey, analyzeSaveMutation.isPending, activeCatalogItem, handleAnalyzeLocalSave]);
+
+  const handleDeleteSummary = useCallback(
+    async (saveKey: string) => {
+      await deleteSaveSummaryMutation.mutateAsync(saveKey);
+      if (activeSaveKey === saveKey) {
+        setActiveSaveKey(null);
+      }
+    },
+    [deleteSaveSummaryMutation, activeSaveKey],
+  );
+
+  const handleRefreshCatalog = useCallback(() => {
+    void savesCatalogQuery.refetch();
+  }, [savesCatalogQuery]);
+
   const highlightMenu: MenuItem[] = useMemo(
     () =>
       HIGHLIGHT_OPTIONS.map((opt) => ({
@@ -110,7 +175,70 @@ export function App() {
     [currentHighlight, updateMapPreferences],
   );
 
-  const mapVisible = screen === 'plan' && Boolean(staticUniverse);
+  const factionSelectorOptions = useMemo(() => {
+    const options: { id: string; label: string }[] = [
+      {
+        id: 'player',
+        label: activeSave?.metadata.playerName
+          ? `Jugador (${activeSave.metadata.playerName})`
+          : 'Jugador',
+      },
+    ];
+
+    const seen = new Set<string>(['player']);
+    const otherFactions: { id: string; label: string }[] = [];
+
+    if (staticUniverse) {
+      for (const f of staticUniverse.factions) {
+        const id = f.id.toLowerCase();
+        if (seen.has(id)) continue;
+        seen.add(id);
+        otherFactions.push({
+          id,
+          label: f.shortName ? `${f.name} (${f.shortName})` : f.name,
+        });
+      }
+    }
+
+    otherFactions.sort((a, b) => a.label.localeCompare(b.label));
+    return [...options, ...otherFactions];
+  }, [staticUniverse, activeSave?.metadata.playerName]);
+
+  const referenceFactionLabel = useMemo(() => {
+    if (referenceFactionId === 'player') return 'Jugador';
+    const found = staticUniverse?.factions.find((f) => f.id === referenceFactionId);
+    return found?.shortName || found?.name || referenceFactionId;
+  }, [referenceFactionId, staticUniverse?.factions]);
+
+  const factionMenu: MenuItem[] = useMemo(
+    () =>
+      factionSelectorOptions.map((opt) => ({
+        id: opt.id,
+        label: opt.label,
+        radio: true,
+        checked: referenceFactionId === opt.id,
+        onSelect: () => setReferenceFactionId(opt.id),
+      })),
+    [factionSelectorOptions, referenceFactionId],
+  );
+
+  const mapVisible =
+    Boolean(staticUniverse) && (screen === 'plan' || (screen === 'save' && Boolean(activeSave)));
+
+  const saveOverlay: GalaxyMapSaveOverlay | null = useMemo(() => {
+    if (screen !== 'save' || !activeSave) return null;
+    return {
+      save: activeSave,
+      colorMode: saveColorMode,
+      referenceFactionId,
+    };
+  }, [screen, activeSave, saveColorMode, referenceFactionId]);
+
+  const canReanalyzeActiveSave = Boolean(
+    activeSaveKey &&
+      !analyzeSaveMutation.isPending &&
+      activeCatalogItem?.status !== 'summary-only',
+  );
 
   const ribbonTabs: RibbonTab[] = useMemo(() => {
     const mapGroup = {
@@ -203,23 +331,23 @@ export function App() {
             label: 'Partida',
             items: [
               {
-                label: 'Elegir partida',
+                label: analyzeSaveMutation.isPending ? 'Analizando...' : 'Elegir partida',
                 icon: 'files',
                 hue: 'sky',
-                disabled: true,
-                onSelect: () => undefined,
+                disabled: !ws?.exists || analyzeSaveMutation.isPending,
+                onSelect: () => setSavePickerOpen(true),
               },
               {
                 label: 'Cargar archivo...',
                 icon: 'upload-simple',
-                disabled: true,
-                onSelect: () => undefined,
+                disabled: !ws?.exists || analyzeSaveMutation.isPending,
+                onSelect: () => void handleLoadManualFile(),
               },
               {
                 label: 'Reanalizar',
                 icon: 'swap',
-                disabled: true,
-                onSelect: () => undefined,
+                disabled: !canReanalyzeActiveSave,
+                onSelect: handleReanalyzeActiveSave,
               },
             ],
           },
@@ -231,6 +359,7 @@ export function App() {
                 label: saveColorMode === 'owner' ? 'Color: Propietario' : 'Color: Diplomacia',
                 icon: 'palette',
                 hue: 'sky',
+                disabled: !activeSave,
                 menu: [
                   {
                     id: 'owner',
@@ -249,10 +378,11 @@ export function App() {
                 ],
               },
               {
-                label: 'Facción',
+                label: `Facción: ${referenceFactionLabel}`,
                 icon: 'flag',
-                disabled: true,
-                onSelect: () => undefined,
+                hue: saveColorMode === 'diplomacy' ? ('sky' as const) : undefined,
+                disabled: !activeSave || saveColorMode !== 'diplomacy',
+                menu: factionMenu,
               },
             ],
           },
@@ -278,11 +408,18 @@ export function App() {
     differentiateConnectionTypes,
     highlightMenu,
     saveColorMode,
+    referenceFactionLabel,
+    factionMenu,
+    activeSave,
+    canReanalyzeActiveSave,
     ws?.exists,
     canRefreshStaticUniverse,
     refreshStaticUniverseMutation,
+    analyzeSaveMutation.isPending,
     openWorkspaceFolderMutation,
     updateMapPreferences,
+    handleLoadManualFile,
+    handleReanalyzeActiveSave,
   ]);
 
   const allPathsReady = Boolean(
@@ -296,14 +433,22 @@ export function App() {
     fenrirWs?.validationError ||
     localCfg?.validationError ||
     staticUniverseError ||
+    activeSaveError ||
     (refreshStaticUniverseMutation.error instanceof Error
       ? refreshStaticUniverseMutation.error.message
-      : null);
+      : null) ||
+    (analyzeSaveMutation.error instanceof Error ? analyzeSaveMutation.error.message : null);
 
   const selectedSectorName = useMemo(() => {
     if (!selectedSectorId || !staticUniverse) return null;
     return staticUniverse.sectors.find((s) => s.id === selectedSectorId)?.name ?? null;
   }, [selectedSectorId, staticUniverse]);
+
+  const activeProgress = refreshStaticUniverseMutation.isPending && indexProgress
+    ? { percent: indexProgress.percent, message: indexProgress.message }
+    : analyzeSaveMutation.isPending && saveAnalyzeProgress
+      ? { percent: saveAnalyzeProgress.percent, message: saveAnalyzeProgress.message }
+      : null;
 
   return (
     <div data-hue="sky" className="h-full w-full">
@@ -342,8 +487,15 @@ export function App() {
             staticUniverseError={staticUniverseError}
             isRefreshingUniverse={refreshStaticUniverseMutation.isPending}
             indexProgress={indexProgress}
+            activeSave={activeSave}
+            activeSaveStatus={activeCatalogItem?.status ?? null}
+            activeSaveError={activeSaveError}
+            isAnalyzingSave={analyzeSaveMutation.isPending}
+            saveAnalyzeProgress={saveAnalyzeProgress}
+            saveColorMode={saveColorMode}
+            referenceFactionId={referenceFactionId}
             sync={sync}
-            selectedSectorId={screen === 'plan' ? selectedSectorId : null}
+            selectedSectorId={mapVisible ? selectedSectorId : null}
             highlightMode={currentHighlight}
             onClearSelection={() => setSelectedSectorId(null)}
             onNavigateToSector={handleNavigateToSector}
@@ -364,22 +516,26 @@ export function App() {
               </span>
             }
           >
-            {refreshStaticUniverseMutation.isPending && indexProgress ? (
+            {activeProgress ? (
               <div className="flex items-center gap-3">
                 <div className="w-32">
                   <Progress
-                    value={indexProgress.percent}
+                    value={activeProgress.percent}
                     max={100}
                     hue="sky"
-                    label={indexProgress.message}
+                    label={activeProgress.message}
                   />
                 </div>
-                <span>{indexProgress.message}</span>
+                <span>{activeProgress.message}</span>
               </div>
             ) : (
               <span>
-                {screen === 'plan' ? 'Planear partida' : 'Analizar partida'}
-                {selectedSectorName && screen === 'plan' ? ` · Sector: ${selectedSectorName}` : ''} ·{' '}
+                {screen === 'plan'
+                  ? 'Planear partida'
+                  : activeSave
+                    ? `Analizar partida: ${activeSave.metadata.saveName} (${saveColorMode === 'diplomacy' ? `Diplomacia: ${referenceFactionLabel}` : 'Propietario'})`
+                    : 'Analizar partida'}
+                {selectedSectorName && mapVisible ? ` · Sector: ${selectedSectorName}` : ''} ·{' '}
                 {staticUniverse?.sectors.length ?? 0} sectores ·{' '}
                 {staticUniverse?.factions.length ?? 0} facciones
                 {staticUniverse
@@ -397,14 +553,16 @@ export function App() {
           title={
             screen === 'plan'
               ? 'Mapa de la galaxia — Planear partida'
-              : 'Mapa de la galaxia — Analizar partida'
+              : activeSave
+                ? `Mapa de la galaxia — ${activeSave.metadata.saveName} (${activeSave.source.sourceFileName})`
+                : 'Mapa de la galaxia — Analizar partida'
           }
           icon={screen === 'plan' ? 'database' : 'files'}
           hue="sky"
           active
           flush
         >
-          {screen === 'plan' && staticUniverse ? (
+          {mapVisible && staticUniverse ? (
             <GalaxyMapCanvas
               ref={mapRef}
               universe={staticUniverse}
@@ -413,6 +571,7 @@ export function App() {
               highlightMode={currentHighlight}
               differentiateConnectionTypes={differentiateConnectionTypes}
               showInactiveConnections={showInactiveConnections}
+              saveOverlay={saveOverlay}
             />
           ) : (
             <div className="flex h-full w-full flex-col items-center justify-center p-8">
@@ -421,19 +580,19 @@ export function App() {
                   className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl"
                   style={{ background: 'rgba(56, 189, 248, 0.14)' }}
                 >
-                  <Icon name="share-network" size={26} tone="duotone" />
+                  <Icon name={screen === 'plan' ? 'share-network' : 'files'} size={26} tone="duotone" />
                 </div>
 
                 <div className="flex flex-col gap-1.5">
                   <h2 className="text-lg font-semibold">
-                    {screen === 'plan'
+                    {!staticUniverse
                       ? 'Fenrir X4 — Universo estático sin indexar'
-                      : 'Modo Analizar partida (Fase 4)'}
+                      : 'Analizar partida guardada'}
                   </h2>
                   <p className="text-sm leading-relaxed" style={{ color: 'var(--ink-muted)' }}>
-                    {screen === 'plan'
-                      ? 'Usa "Refrescar datos" en el Ribbon para indexar el juego base, los DLCs y las extensiones habilitadas en static-universe.json y visualizar el mapa hexagonal de la galaxia.'
-                      : 'Aquí se superpondrán los propietarios actuales y las relaciones diplomáticas de tus partidas guardadas (.xml.gz / .xml) en la Fase 4.'}
+                    {!staticUniverse
+                      ? 'Usa "Refrescar datos" en Planear partida para indexar el juego base, los DLCs y las extensiones habilitadas en static-universe.json antes de explorar el mapa.'
+                      : 'Selecciona una partida guardada (.xml.gz / .xml) o un resumen guardado en OneDrive para visualizar los propietarios actuales, sectores en disputa y relaciones diplomáticas.'}
                   </p>
                 </div>
 
@@ -482,17 +641,27 @@ export function App() {
                   </div>
                 </div>
 
-                {!allPathsReady && (
-                  <div className="flex flex-wrap items-center justify-center gap-3">
+                <div className="flex flex-wrap items-center justify-center gap-3">
+                  {screen === 'save' && staticUniverse && ws?.exists && (
                     <Button
                       variant="primary"
+                      icon="files"
+                      disabled={analyzeSaveMutation.isPending}
+                      onClick={() => setSavePickerOpen(true)}
+                    >
+                      Elegir partida guardada
+                    </Button>
+                  )}
+                  {!allPathsReady && (
+                    <Button
+                      variant={screen === 'save' && staticUniverse ? 'secondary' : 'primary'}
                       icon="gear-six"
                       onClick={() => setPathsDialogOpen(true)}
                     >
                       Configurar rutas
                     </Button>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
             </div>
           )}
@@ -512,6 +681,22 @@ export function App() {
         onDetectX4Paths={() => detectX4PathsMutation.mutateAsync()}
         onPickWorkspaceDirectory={pickWorkspaceDirectory}
         onPickDirectory={pickDirectory}
+      />
+
+      <SavePickerDialog
+        open={savePickerOpen}
+        onClose={() => setSavePickerOpen(false)}
+        mode={mode}
+        catalog={savesCatalog}
+        isLoadingCatalog={savesCatalogQuery.isFetching}
+        activeSaveKey={activeSaveKey}
+        isAnalyzing={analyzeSaveMutation.isPending}
+        analyzeProgress={saveAnalyzeProgress}
+        onRefreshCatalog={handleRefreshCatalog}
+        onSelectCachedSave={(saveKey) => setActiveSaveKey(saveKey)}
+        onAnalyzeLocalSave={handleAnalyzeLocalSave}
+        onPickSaveFile={() => pickSaveFile()}
+        onDeleteSummary={handleDeleteSummary}
       />
     </div>
   );

@@ -8,7 +8,16 @@ import {
   useState,
 } from 'react';
 import { Icon, IconButton, SearchField } from '@armali/ui';
-import type { MapHighlightMode } from '../../shared/config.js';
+import type { MapHighlightMode, SaveMapColorMode } from '../../shared/config.js';
+import {
+  DIPLOMATIC_TIERS,
+  DIPLOMATIC_TIER_ORDER,
+  classifyDiplomaticStanding,
+  formatDiplomacyValue,
+  type DiplomaticTierId,
+  type SectorDiplomaticStanding,
+} from '../../shared/diplomacy.js';
+import type { SaveSummary } from '../../shared/saves.js';
 import type {
   ConnectionType,
   FactionDefinition,
@@ -39,6 +48,12 @@ export interface GalaxyMapCanvasHandle {
   focusSector: (sectorId: string) => void;
 }
 
+export interface GalaxyMapSaveOverlay {
+  save: SaveSummary;
+  colorMode: SaveMapColorMode;
+  referenceFactionId: string;
+}
+
 export interface GalaxyMapCanvasProps {
   universe: StaticUniverse;
   selectedSectorId: string | null;
@@ -46,6 +61,52 @@ export interface GalaxyMapCanvasProps {
   highlightMode: MapHighlightMode;
   differentiateConnectionTypes: boolean;
   showInactiveConnections?: boolean;
+  saveOverlay?: GalaxyMapSaveOverlay | null;
+}
+
+interface ResolvedSectorVisual {
+  ownerFactionId: string | null;
+  faction: FactionDefinition | undefined;
+  contested: boolean;
+  colorHex: string;
+  diplomacy: SectorDiplomaticStanding | null;
+}
+
+function resolveSectorVisual(
+  sectorId: string,
+  staticOwnerFactionId: string | null,
+  factionById: Map<string, FactionDefinition>,
+  saveOverlay: GalaxyMapSaveOverlay | null | undefined,
+): ResolvedSectorVisual {
+  const saveSector = saveOverlay?.save.sectors[sectorId];
+  const ownerFactionId =
+    saveSector !== undefined ? saveSector.ownerFactionId : staticOwnerFactionId;
+  const contested = saveSector?.contested ?? false;
+  const faction = ownerFactionId ? factionById.get(ownerFactionId) : undefined;
+
+  if (saveOverlay && saveOverlay.colorMode === 'diplomacy') {
+    const diplomacy = classifyDiplomaticStanding(
+      saveOverlay.referenceFactionId,
+      ownerFactionId,
+      saveOverlay.save,
+      factionById,
+    );
+    return {
+      ownerFactionId,
+      faction,
+      contested,
+      colorHex: diplomacy.tier.colorHex,
+      diplomacy,
+    };
+  }
+
+  return {
+    ownerFactionId,
+    faction,
+    contested,
+    colorHex: faction?.color.hex ?? NEUTRAL_COLOR_HEX,
+    diplomacy: null,
+  };
 }
 
 const NEUTRAL_COLOR_HEX = '#64748b';
@@ -225,6 +286,7 @@ function drawGalaxyCanvas(
   hoveredSectorId: string | null,
   differentiateConnectionTypes: boolean,
   showInactiveConnections: boolean,
+  saveOverlay: GalaxyMapSaveOverlay | null | undefined,
 ): void {
   // 1. Deep space backdrop with radial vignette
   ctx.save();
@@ -311,10 +373,17 @@ function drawGalaxyCanvas(
       continue;
     }
 
-    const faction = sectorLayout.sector.ownerFactionId
-      ? factionById.get(sectorLayout.sector.ownerFactionId)
-      : undefined;
-    const ownerHex = faction?.color.hex ?? NEUTRAL_COLOR_HEX;
+    const visual = resolveSectorVisual(
+      sectorLayout.id,
+      sectorLayout.sector.ownerFactionId,
+      factionById,
+      saveOverlay,
+    );
+    const hasColoredState =
+      visual.diplomacy !== null
+        ? visual.diplomacy.tier.id !== 'unowned'
+        : visual.faction !== undefined;
+    const ownerHex = visual.colorHex;
     const isSelected = sectorLayout.id === selectedSectorId;
     const isHovered = sectorLayout.id === hoveredSectorId;
 
@@ -323,7 +392,7 @@ function drawGalaxyCanvas(
 
     drawHexPath(ctx, sectorLayout.vertices, camera, width, height);
 
-    // Base fill: dark space core tinted with faction color (or dimmed when highlight has 0)
+    // Base fill: dark space core tinted with faction or diplomacy color (or dimmed when highlight has 0)
     if (highlightActive) {
       if (isDimmed) {
         ctx.fillStyle = 'rgba(15, 23, 42, 0.65)';
@@ -332,7 +401,17 @@ function drawGalaxyCanvas(
         ctx.fillStyle = hexToRgba(highlights.meta.colorHex, 0.14 + intensity * 0.56);
       }
     } else {
-      const fillAlpha = faction ? (isSelected ? 0.38 : isHovered ? 0.32 : 0.22) : isSelected ? 0.28 : 0.14;
+      const fillAlpha = hasColoredState
+        ? isSelected
+          ? 0.42
+          : isHovered
+            ? 0.34
+            : visual.diplomacy
+              ? 0.28
+              : 0.22
+        : isSelected
+          ? 0.28
+          : 0.14;
       ctx.fillStyle = hexToRgba(ownerHex, fillAlpha);
     }
     ctx.fill();
@@ -355,14 +434,14 @@ function drawGalaxyCanvas(
       ctx.restore();
     }
 
-    // Faction-colored border (always preserved even in highlight mode!)
+    // Faction or diplomacy colored border (always preserved even in highlight mode!)
     const strokeAlpha = isSelected
       ? 1
       : isHovered
         ? 0.95
         : isDimmed
           ? 0.3
-          : faction
+          : hasColoredState
             ? 0.88
             : 0.5;
     ctx.strokeStyle = hexToRgba(ownerHex, strokeAlpha);
@@ -372,6 +451,22 @@ function drawGalaxyCanvas(
         ? Math.max(1.8, Math.min(2.6, screenR * 0.06))
         : Math.max(1.1, Math.min(2.2, screenR * 0.045));
     ctx.stroke();
+
+    // Contested sector indicator: dashed amber inner hex ring
+    if (visual.contested && screenR >= 10) {
+      ctx.save();
+      const inset = 0.84;
+      const innerVerts = sectorLayout.vertices.map((v) => ({
+        x: sectorLayout.x + (v.x - sectorLayout.x) * inset,
+        y: sectorLayout.y + (v.y - sectorLayout.y) * inset,
+      }));
+      drawHexPath(ctx, innerVerts, camera, width, height);
+      ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.92)';
+      ctx.lineWidth = Math.max(1.2, Math.min(2, screenR * 0.04));
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Outer luminous selection / hover ring
     if (isSelected || isHovered) {
@@ -422,10 +517,17 @@ function drawGalaxyCanvas(
     const maxTextWidth = Math.max(screenR * 1.48, isSelected || isHovered ? 120 : 40);
     const lines = wrapLabel(ctx, sectorLayout.sector.name, maxTextWidth, screenR >= 26 ? 2 : 1);
 
+    const visual = resolveSectorVisual(
+      sectorLayout.id,
+      sectorLayout.sector.ownerFactionId,
+      factionById,
+      saveOverlay,
+    );
+
     const showSecondary =
       screenR >= 36 &&
       ((highlightActive && (highlights.values.get(sectorLayout.id) ?? 0) > 0) ||
-        (!highlightActive && sectorLayout.sector.ownerFactionId !== null));
+        (!highlightActive && visual.ownerFactionId !== null));
 
     const lineHeight = fontSize * 1.18;
     const totalHeight = lines.length * lineHeight + (showSecondary ? lineHeight : 0);
@@ -454,11 +556,18 @@ function drawGalaxyCanvas(
         const val = highlights.values.get(sectorLayout.id) ?? 0;
         subText = formatHighlightValue(val, highlights.mode);
         ctx.fillStyle = highlights.meta.colorHex;
+      } else if (visual.diplomacy) {
+        const dip = visual.diplomacy;
+        subText =
+          dip.tier.id === 'self'
+            ? 'Propia'
+            : dip.uiValue !== null
+              ? formatDiplomacyValue(dip.uiValue)
+              : '';
+        ctx.fillStyle = dip.tier.colorHex;
       } else {
-        const faction = sectorLayout.sector.ownerFactionId
-          ? factionById.get(sectorLayout.sector.ownerFactionId)
-          : undefined;
-        subText = faction?.shortName || faction?.id.toUpperCase() || '';
+        const faction = visual.faction;
+        subText = faction?.shortName || visual.ownerFactionId?.toUpperCase() || '';
         ctx.fillStyle = faction ? faction.color.hex : '#94a3b8';
       }
 
@@ -481,6 +590,7 @@ export const GalaxyMapCanvas = forwardRef<GalaxyMapCanvasHandle, GalaxyMapCanvas
       highlightMode,
       differentiateConnectionTypes,
       showInactiveConnections = true,
+      saveOverlay = null,
     },
     ref,
   ) {
@@ -513,13 +623,17 @@ export const GalaxyMapCanvas = forwardRef<GalaxyMapCanvasHandle, GalaxyMapCanvas
       [universe.sectors, highlightMode],
     );
 
-    // Factions present in the map for the compact legend
+    // Factions or diplomatic tiers present in the map for the compact legend
     const legendFactions = useMemo(() => {
       const counts = new Map<string, number>();
       let neutralCount = 0;
+      let contestedCount = 0;
       for (const sector of universe.sectors) {
-        if (sector.ownerFactionId) {
-          counts.set(sector.ownerFactionId, (counts.get(sector.ownerFactionId) ?? 0) + 1);
+        const saveSector = saveOverlay?.save.sectors[sector.id];
+        const ownerId = saveSector !== undefined ? saveSector.ownerFactionId : sector.ownerFactionId;
+        if (saveSector?.contested) contestedCount += 1;
+        if (ownerId) {
+          counts.set(ownerId, (counts.get(ownerId) ?? 0) + 1);
         } else {
           neutralCount += 1;
         }
@@ -536,8 +650,31 @@ export const GalaxyMapCanvas = forwardRef<GalaxyMapCanvasHandle, GalaxyMapCanvas
         })
         .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 
-      return { items, neutralCount };
-    }, [universe.sectors, factionById]);
+      return { items, neutralCount, contestedCount };
+    }, [universe.sectors, factionById, saveOverlay]);
+
+    const legendDiplomacy = useMemo(() => {
+      if (!saveOverlay || saveOverlay.colorMode !== 'diplomacy') return null;
+      const counts = new Map<DiplomaticTierId, number>();
+      for (const tierId of DIPLOMATIC_TIER_ORDER) {
+        counts.set(tierId, 0);
+      }
+      for (const sector of universe.sectors) {
+        const saveSector = saveOverlay.save.sectors[sector.id];
+        const ownerId = saveSector !== undefined ? saveSector.ownerFactionId : sector.ownerFactionId;
+        const standing = classifyDiplomaticStanding(
+          saveOverlay.referenceFactionId,
+          ownerId,
+          saveOverlay.save,
+          factionById,
+        );
+        counts.set(standing.tier.id, (counts.get(standing.tier.id) ?? 0) + 1);
+      }
+      return DIPLOMATIC_TIER_ORDER.map((tierId) => ({
+        tier: DIPLOMATIC_TIERS[tierId],
+        count: counts.get(tierId) ?? 0,
+      }));
+    }, [universe.sectors, factionById, saveOverlay]);
 
     const hasInactiveConnections = useMemo(
       () => universe.connections.some((c) => !c.initiallyActive),
@@ -603,6 +740,7 @@ export const GalaxyMapCanvas = forwardRef<GalaxyMapCanvasHandle, GalaxyMapCanvas
         hoveredSectorId,
         differentiateConnectionTypes,
         showInactiveConnections,
+        saveOverlay,
       );
     }, [
       viewport.width,
@@ -615,6 +753,7 @@ export const GalaxyMapCanvas = forwardRef<GalaxyMapCanvasHandle, GalaxyMapCanvas
       hoveredSectorId,
       differentiateConnectionTypes,
       showInactiveConnections,
+      saveOverlay,
     ]);
 
     const updateZoomPercent = useCallback((scale: number) => {
@@ -940,16 +1079,19 @@ export const GalaxyMapCanvas = forwardRef<GalaxyMapCanvasHandle, GalaxyMapCanvas
     const searchResults = useMemo(() => {
       const q = searchQuery.trim().toLowerCase();
       if (!q) return [];
-      const matches: { layout: SectorLayout; faction?: FactionDefinition }[] = [];
+      const matches: { layout: SectorLayout; faction?: FactionDefinition; ownerHex: string }[] = [];
       for (const s of layout.sectors) {
-        const faction = s.sector.ownerFactionId
-          ? factionById.get(s.sector.ownerFactionId)
-          : undefined;
+        const visual = resolveSectorVisual(
+          s.id,
+          s.sector.ownerFactionId,
+          factionById,
+          saveOverlay,
+        );
         const inName = s.sector.name.toLowerCase().includes(q);
         const inCluster = s.cluster.name.toLowerCase().includes(q);
-        const inFaction = faction?.name.toLowerCase().includes(q) ?? false;
+        const inFaction = visual.faction?.name.toLowerCase().includes(q) ?? false;
         if (inName || inCluster || inFaction) {
-          matches.push({ layout: s, faction });
+          matches.push({ layout: s, faction: visual.faction, ownerHex: visual.colorHex });
         }
       }
       matches.sort((a, b) => {
@@ -959,7 +1101,7 @@ export const GalaxyMapCanvas = forwardRef<GalaxyMapCanvasHandle, GalaxyMapCanvas
         return a.layout.sector.name.localeCompare(b.layout.sector.name);
       });
       return matches.slice(0, 10);
-    }, [searchQuery, layout.sectors, factionById]);
+    }, [searchQuery, layout.sectors, factionById, saveOverlay]);
 
     useEffect(() => {
       setActiveResultIndex(0);
@@ -972,9 +1114,14 @@ export const GalaxyMapCanvas = forwardRef<GalaxyMapCanvasHandle, GalaxyMapCanvas
     };
 
     const hoveredSector = hoveredSectorId ? layout.sectorById.get(hoveredSectorId) : null;
-    const hoveredFaction = hoveredSector?.sector.ownerFactionId
-      ? factionById.get(hoveredSector.sector.ownerFactionId)
-      : undefined;
+    const hoveredVisual = hoveredSector
+      ? resolveSectorVisual(
+          hoveredSector.id,
+          hoveredSector.sector.ownerFactionId,
+          factionById,
+          saveOverlay,
+        )
+      : null;
 
     return (
       <div
@@ -1062,7 +1209,7 @@ export const GalaxyMapCanvas = forwardRef<GalaxyMapCanvasHandle, GalaxyMapCanvas
                   Sin resultados para &ldquo;{searchQuery}&rdquo;
                 </div>
               ) : (
-                searchResults.map(({ layout: item, faction }, idx) => {
+                searchResults.map(({ layout: item, faction, ownerHex }, idx) => {
                   const isActive = idx === activeResultIndex;
                   return (
                     <button
@@ -1082,7 +1229,7 @@ export const GalaxyMapCanvas = forwardRef<GalaxyMapCanvasHandle, GalaxyMapCanvas
                       <div className="flex min-w-0 items-center gap-2">
                         <span
                           className="h-2.5 w-2.5 shrink-0 rounded-full"
-                          style={{ backgroundColor: faction?.color.hex ?? NEUTRAL_COLOR_HEX }}
+                          style={{ backgroundColor: ownerHex }}
                         />
                         <span className="truncate font-medium">{item.sector.name}</span>
                       </div>
@@ -1098,7 +1245,7 @@ export const GalaxyMapCanvas = forwardRef<GalaxyMapCanvasHandle, GalaxyMapCanvas
         </div>
 
         {/* Top-right compact hover pill */}
-        {hoveredSector && !isDragging && (
+        {hoveredSector && hoveredVisual && !isDragging && (
           <div
             className="pointer-events-none absolute top-3 right-3 z-10 flex items-center gap-2 rounded-xl px-3 py-1.5 text-xs shadow-lg backdrop-blur-md"
             style={{
@@ -1109,11 +1256,27 @@ export const GalaxyMapCanvas = forwardRef<GalaxyMapCanvasHandle, GalaxyMapCanvas
           >
             <span
               className="h-2.5 w-2.5 rounded-full"
-              style={{ backgroundColor: hoveredFaction?.color.hex ?? NEUTRAL_COLOR_HEX }}
+              style={{ backgroundColor: hoveredVisual.colorHex }}
             />
             <span className="font-medium">{hoveredSector.sector.name}</span>
             <span className="text-slate-400">·</span>
-            <span className="text-slate-300">{hoveredFaction?.name ?? 'Neutral'}</span>
+            <span className="text-slate-300">{hoveredVisual.faction?.name ?? 'Sin propietario'}</span>
+            {hoveredVisual.contested && (
+              <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
+                En disputa
+              </span>
+            )}
+            {hoveredVisual.diplomacy && (
+              <>
+                <span className="text-slate-400">·</span>
+                <span style={{ color: hoveredVisual.diplomacy.tier.colorHex }} className="font-semibold">
+                  {hoveredVisual.diplomacy.tier.label}
+                  {hoveredVisual.diplomacy.uiValue !== null && hoveredVisual.diplomacy.tier.id !== 'self'
+                    ? ` (${formatDiplomacyValue(hoveredVisual.diplomacy.uiValue)})`
+                    : ''}
+                </span>
+              </>
+            )}
             {highlightMode !== 'none' && (
               <>
                 <span className="text-slate-400">·</span>
@@ -1170,28 +1333,58 @@ export const GalaxyMapCanvas = forwardRef<GalaxyMapCanvasHandle, GalaxyMapCanvas
                   </div>
                 )}
 
-                <div className="flex max-h-36 flex-wrap gap-x-3 gap-y-1 overflow-y-auto pr-1">
-                  {legendFactions.items.map((item) => (
-                    <div key={item.id} className="flex items-center gap-1.5 text-[11px]">
-                      <span
-                        className="h-2.5 w-2.5 shrink-0 rounded-full"
-                        style={{ backgroundColor: item.hex }}
-                      />
-                      <span className="text-slate-200">{item.name}</span>
-                      <span className="text-slate-400">({item.count})</span>
-                    </div>
-                  ))}
-                  {legendFactions.neutralCount > 0 && (
-                    <div className="flex items-center gap-1.5 text-[11px]">
-                      <span
-                        className="h-2.5 w-2.5 shrink-0 rounded-full"
-                        style={{ backgroundColor: NEUTRAL_COLOR_HEX }}
-                      />
-                      <span className="text-slate-300">Neutral</span>
-                      <span className="text-slate-400">({legendFactions.neutralCount})</span>
-                    </div>
-                  )}
-                </div>
+                {legendDiplomacy ? (
+                  <div className="flex flex-col gap-1">
+                    {legendDiplomacy.map(({ tier, count }) => (
+                      <div
+                        key={tier.id}
+                        className="flex items-center justify-between gap-3 text-[11px]"
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className="h-2.5 w-2.5 shrink-0 rounded-full"
+                            style={{ backgroundColor: tier.colorHex }}
+                          />
+                          <span className="text-slate-200">{tier.label}</span>
+                          <span className="font-mono text-[10px] text-slate-400">
+                            ({tier.rangeLabel})
+                          </span>
+                        </div>
+                        <span className="font-mono text-slate-400">{count}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="flex max-h-36 flex-wrap gap-x-3 gap-y-1 overflow-y-auto pr-1">
+                    {legendFactions.items.map((item) => (
+                      <div key={item.id} className="flex items-center gap-1.5 text-[11px]">
+                        <span
+                          className="h-2.5 w-2.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: item.hex }}
+                        />
+                        <span className="text-slate-200">{item.name}</span>
+                        <span className="text-slate-400">({item.count})</span>
+                      </div>
+                    ))}
+                    {legendFactions.neutralCount > 0 && (
+                      <div className="flex items-center gap-1.5 text-[11px]">
+                        <span
+                          className="h-2.5 w-2.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: NEUTRAL_COLOR_HEX }}
+                        />
+                        <span className="text-slate-300">Neutral</span>
+                        <span className="text-slate-400">({legendFactions.neutralCount})</span>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {legendFactions.contestedCount > 0 && (
+                  <div className="flex items-center gap-1.5 border-t border-slate-700/60 pt-2 text-[11px] text-amber-300">
+                    <span className="inline-block h-2.5 w-4 rounded-xs border border-dashed border-amber-400" />
+                    <span>Sector en disputa ({legendFactions.contestedCount})</span>
+                  </div>
+                )}
 
                 {(differentiateConnectionTypes || hasInactiveConnections) && (
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-700/60 pt-2 text-[11px] text-slate-300">

@@ -22,6 +22,7 @@
     "@xmldom/xmldom": "^0.9.12",
     "react": "catalog:",
     "react-dom": "catalog:",
+    "saxes": "^6.0.0",
     "xpath": "^0.1.0",
     "zod": "catalog:",
     "zustand": "catalog:"

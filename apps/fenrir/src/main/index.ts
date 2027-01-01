@@ -32,6 +32,22 @@ void createArmaliApp({
       }
       return result.filePaths[0] ?? null;
     },
+    pickFile: async ({ title, defaultPath, filters }) => {
+      const parent = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+      const options: Electron.OpenDialogOptions = {
+        title,
+        defaultPath,
+        filters,
+        properties: ['openFile'],
+      };
+      const result = parent
+        ? await dialog.showOpenDialog(parent, options)
+        : await dialog.showOpenDialog(options);
+      if (result.canceled || result.filePaths.length === 0) {
+        return null;
+      }
+      return result.filePaths[0] ?? null;
+    },
     openFolder: async (folderPath) => {
       const errorMessage = await shell.openPath(folderPath);
       if (errorMessage) {

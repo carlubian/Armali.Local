@@ -6,7 +6,18 @@ import type {
   FenrirScreenId,
   FenrirWorkspaceStatus,
   MapHighlightMode,
+  SaveMapColorMode,
 } from '../../shared/config.js';
+import {
+  classifyDiplomaticStanding,
+  formatDiplomacyValue,
+  formatPlayTime,
+} from '../../shared/diplomacy.js';
+import type {
+  FenrirSaveAnalyzeProgressEvent,
+  SaveCatalogStatus,
+  SaveSummary,
+} from '../../shared/saves.js';
 import {
   RESOURCE_WARE_IDS,
   type ConnectionType,
@@ -35,6 +46,13 @@ export interface SectorInspectorAsideProps {
   staticUniverseError: string | null | undefined;
   isRefreshingUniverse: boolean;
   indexProgress: FenrirIndexProgressEvent | null;
+  activeSave: SaveSummary | null | undefined;
+  activeSaveStatus: SaveCatalogStatus | null;
+  activeSaveError: string | null | undefined;
+  isAnalyzingSave: boolean;
+  saveAnalyzeProgress: FenrirSaveAnalyzeProgressEvent | null;
+  saveColorMode: SaveMapColorMode;
+  referenceFactionId: string;
   sync: FenrirSyncState;
   selectedSectorId: string | null;
   highlightMode: MapHighlightMode;
@@ -67,6 +85,13 @@ export function SectorInspectorAside({
   staticUniverseError,
   isRefreshingUniverse,
   indexProgress,
+  activeSave,
+  activeSaveStatus,
+  activeSaveError,
+  isAnalyzingSave,
+  saveAnalyzeProgress,
+  saveColorMode,
+  referenceFactionId,
   sync,
   selectedSectorId,
   highlightMode,
@@ -103,14 +128,75 @@ export function SectorInspectorAside({
     return { factionById, sectorById, clusterById, maxResourceByWare, maxSunlight };
   }, [staticUniverse]);
 
+  const isSaveOverlayActive = screen === 'save' && Boolean(activeSave);
+
+  const missingStaticSectorsCount = useMemo(() => {
+    if (!activeSave || !lookup) return 0;
+    let missing = 0;
+    for (const sectorId of Object.keys(activeSave.sectors)) {
+      if (!lookup.sectorById.has(sectorId)) {
+        missing += 1;
+      }
+    }
+    return missing;
+  }, [activeSave, lookup]);
+
   const selectedSector =
     selectedSectorId && lookup ? lookup.sectorById.get(selectedSectorId) ?? null : null;
   const selectedCluster =
     selectedSector && lookup ? lookup.clusterById.get(selectedSector.clusterId) ?? null : null;
+  const selectedSaveState =
+    selectedSector && isSaveOverlayActive && activeSave
+      ? activeSave.sectors[selectedSector.id]
+      : undefined;
+  const effectiveOwnerFactionId =
+    selectedSector
+      ? selectedSaveState !== undefined
+        ? selectedSaveState.ownerFactionId
+        : selectedSector.ownerFactionId
+      : null;
+  const isContested = selectedSaveState?.contested ?? false;
   const selectedFaction =
+    effectiveOwnerFactionId && lookup
+      ? lookup.factionById.get(effectiveOwnerFactionId) ?? null
+      : null;
+  const initialStaticFaction =
     selectedSector?.ownerFactionId && lookup
       ? lookup.factionById.get(selectedSector.ownerFactionId) ?? null
       : null;
+  const ownerChangedFromStatic =
+    isSaveOverlayActive &&
+    selectedSector !== null &&
+    selectedSaveState !== undefined &&
+    effectiveOwnerFactionId !== selectedSector.ownerFactionId;
+
+  const selectedDiplomacy = useMemo(() => {
+    if (!selectedSector || !lookup || !isSaveOverlayActive || !activeSave) return null;
+    if (saveColorMode !== 'diplomacy') return null;
+    return classifyDiplomaticStanding(
+      referenceFactionId,
+      effectiveOwnerFactionId,
+      activeSave,
+      lookup.factionById,
+    );
+  }, [
+    selectedSector,
+    lookup,
+    isSaveOverlayActive,
+    activeSave,
+    saveColorMode,
+    referenceFactionId,
+    effectiveOwnerFactionId,
+  ]);
+
+  const referenceFactionName = useMemo(() => {
+    if (referenceFactionId === 'player') {
+      return activeSave?.metadata.playerName
+        ? `Jugador (${activeSave.metadata.playerName})`
+        : 'Jugador';
+    }
+    return lookup?.factionById.get(referenceFactionId)?.name ?? referenceFactionId;
+  }, [referenceFactionId, activeSave?.metadata.playerName, lookup]);
 
   const connectedSectors = useMemo<ResolvedConnectionItem[]>(() => {
     if (!selectedSector || !staticUniverse || !lookup) return [];
@@ -125,9 +211,11 @@ export function SectorInspectorAside({
       if (!targetId) continue;
       const targetSector = lookup.sectorById.get(targetId);
       if (!targetSector) continue;
-      const targetFaction = targetSector.ownerFactionId
-        ? lookup.factionById.get(targetSector.ownerFactionId)
-        : undefined;
+      const targetSaveState =
+        isSaveOverlayActive && activeSave ? activeSave.sectors[targetSector.id] : undefined;
+      const targetOwnerId =
+        targetSaveState !== undefined ? targetSaveState.ownerFactionId : targetSector.ownerFactionId;
+      const targetFaction = targetOwnerId ? lookup.factionById.get(targetOwnerId) : undefined;
       items.push({ connection: conn, targetSector, targetFaction });
     }
     items.sort((a, b) => {
@@ -137,7 +225,7 @@ export function SectorInspectorAside({
       return a.targetSector.name.localeCompare(b.targetSector.name);
     });
     return items;
-  }, [selectedSector, staticUniverse, lookup]);
+  }, [selectedSector, staticUniverse, lookup, isSaveOverlayActive, activeSave]);
 
   // Render selected sector details
   if (selectedSector && lookup) {
@@ -187,11 +275,18 @@ export function SectorInspectorAside({
             border: '1px solid rgba(255,255,255,0.06)',
           }}
         >
-          <div
-            className="text-xs font-semibold uppercase tracking-wide"
-            style={{ color: 'var(--ink-muted)' }}
-          >
-            Propietario inicial
+          <div className="flex items-center justify-between gap-2">
+            <div
+              className="text-xs font-semibold uppercase tracking-wide"
+              style={{ color: 'var(--ink-muted)' }}
+            >
+              {isSaveOverlayActive ? 'Propietario actual' : 'Propietario inicial'}
+            </div>
+            {isContested && (
+              <Pill hue="apricot" dot>
+                En disputa
+              </Pill>
+            )}
           </div>
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
@@ -200,14 +295,71 @@ export function SectorInspectorAside({
                 style={{ backgroundColor: ownerHex }}
               />
               <span className="truncate font-medium">
-                {selectedFaction ? selectedFaction.name : 'Neutral (Sin propietario)'}
+                {selectedFaction
+                  ? selectedFaction.name
+                  : effectiveOwnerFactionId
+                    ? effectiveOwnerFactionId
+                    : 'Neutral (Sin propietario)'}
               </span>
             </div>
             {selectedFaction?.shortName && (
               <Pill hue="neutral">{selectedFaction.shortName}</Pill>
             )}
           </div>
+          {ownerChangedFromStatic && (
+            <div className="text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+              Al inicio de partida:{' '}
+              <span className="font-medium">
+                {initialStaticFaction ? initialStaticFaction.name : 'Neutral'}
+              </span>
+            </div>
+          )}
         </div>
+
+        {/* Diplomatic Standing (Analyze Save -> Diplomacy mode) */}
+        {selectedDiplomacy && (
+          <div
+            className="flex flex-col gap-2 rounded-lg p-3"
+            style={{
+              background: 'rgba(255, 255, 255, 0.03)',
+              border: `1px solid ${selectedDiplomacy.tier.colorHex}55`,
+            }}
+          >
+            <div
+              className="text-xs font-semibold uppercase tracking-wide"
+              style={{ color: 'var(--ink-muted)' }}
+            >
+              Diplomacia ({referenceFactionName})
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span
+                  className="h-3 w-3 shrink-0 rounded-full"
+                  style={{ backgroundColor: selectedDiplomacy.tier.colorHex }}
+                />
+                <span className="font-medium">{selectedDiplomacy.tier.label}</span>
+              </div>
+              {selectedDiplomacy.uiValue !== null && (
+                <span
+                  className="rounded px-2 py-0.5 font-mono text-xs font-semibold"
+                  style={{
+                    backgroundColor: `${selectedDiplomacy.tier.colorHex}24`,
+                    color: selectedDiplomacy.tier.colorHex,
+                  }}
+                >
+                  {selectedDiplomacy.tier.id === 'self'
+                    ? 'Propia'
+                    : formatDiplomacyValue(selectedDiplomacy.uiValue)}
+                </span>
+              )}
+            </div>
+            {selectedDiplomacy.source === 'static' && (
+              <div className="text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+                Valor base tomado del índice estático (sin override en el save).
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Sunlight */}
         <div
@@ -500,13 +652,94 @@ export function SectorInspectorAside({
           className="flex flex-col gap-2.5 rounded-lg p-3"
           style={{ background: 'rgba(255, 255, 255, 0.03)', border: '1px solid rgba(255,255,255,0.06)' }}
         >
-          <div className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--ink-muted)' }}>
-            Partida guardada
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--ink-muted)' }}>
+              Partida guardada
+            </div>
+            {isAnalyzingSave ? (
+              <Pill hue="sky" dot>
+                Analizando ({saveAnalyzeProgress?.percent ?? 0}%)
+              </Pill>
+            ) : activeSave ? (
+              <Pill
+                hue={
+                  activeSaveStatus === 'fresh'
+                    ? 'mint'
+                    : activeSaveStatus === 'stale'
+                      ? 'apricot'
+                      : 'sky'
+                }
+                dot
+              >
+                {activeSaveStatus === 'fresh'
+                  ? 'Actualizado'
+                  : activeSaveStatus === 'stale'
+                    ? 'Archivo modificado'
+                    : 'Solo resumen'}
+              </Pill>
+            ) : (
+              <Pill hue="neutral">Sin cargar</Pill>
+            )}
           </div>
-          <p className="text-xs" style={{ color: 'var(--ink-muted)' }}>
-            Ninguna partida cargada todavía. El analizador streaming de saves estará disponible en
-            la Fase 4.
-          </p>
+
+          {activeSaveError && (
+            <p className="text-xs" style={{ color: 'var(--coral, #e74c3c)' }}>
+              Error al leer resumen: {activeSaveError}
+            </p>
+          )}
+
+          {activeSave ? (
+            <>
+              <div className="flex items-center justify-between text-xs">
+                <span style={{ color: 'var(--ink-muted)' }}>Partida</span>
+                <span className="truncate font-medium">{activeSave.metadata.saveName}</span>
+              </div>
+              <div className="flex items-center justify-between text-xs">
+                <span style={{ color: 'var(--ink-muted)' }}>Archivo</span>
+                <span className="truncate font-mono text-[11px]">{activeSave.source.sourceFileName}</span>
+              </div>
+              {activeSave.metadata.playerName && (
+                <div className="flex items-center justify-between text-xs">
+                  <span style={{ color: 'var(--ink-muted)' }}>Jugador</span>
+                  <span className="truncate">{activeSave.metadata.playerName}</span>
+                </div>
+              )}
+              <div className="flex items-center justify-between text-xs">
+                <span style={{ color: 'var(--ink-muted)' }}>Tiempo jugado</span>
+                <span>{formatPlayTime(activeSave.metadata.timePlayedSeconds)}</span>
+              </div>
+              {activeSave.metadata.saveDate && (
+                <div className="flex items-center justify-between text-xs">
+                  <span style={{ color: 'var(--ink-muted)' }}>Fecha del save</span>
+                  <span>{new Date(activeSave.metadata.saveDate * 1000).toLocaleString()}</span>
+                </div>
+              )}
+              <div className="flex items-center justify-between text-xs">
+                <span style={{ color: 'var(--ink-muted)' }}>Sectores / Extensiones</span>
+                <span>
+                  {Object.keys(activeSave.sectors).length} / {activeSave.metadata.patches.length}
+                </span>
+              </div>
+              {missingStaticSectorsCount > 0 && (
+                <div
+                  className="rounded-md p-2 text-[11px]"
+                  style={{
+                    background: 'rgba(245, 158, 11, 0.12)',
+                    border: '1px solid rgba(245, 158, 11, 0.3)',
+                    color: '#fbbf24',
+                  }}
+                >
+                  Esta partida contiene {missingStaticSectorsCount} sector(es) ausentes en el índice
+                  estático. Considera usar &ldquo;Refrescar datos&rdquo; en Planear partida.
+                </div>
+              )}
+            </>
+          ) : (
+            <p className="text-xs" style={{ color: 'var(--ink-muted)' }}>
+              Usa &ldquo;Elegir partida&rdquo; o &ldquo;Cargar archivo...&rdquo; en el Ribbon para
+              analizar una partida guardada de X4.
+            </p>
+          )}
         </div>
       )}
 

@@ -3,6 +3,7 @@ import {
   createFenrirConfigHandlers,
   type FenrirPlatformCapabilities,
 } from './config.js';
+import { createFenrirSaveHandlers } from './saves.js';
 import { createFenrirUniverseHandlers } from './universe.js';
 import { createFenrirVfsHandlers } from './vfs.js';
 
@@ -14,5 +15,6 @@ export function createFenrirHandlers(platform: FenrirPlatformCapabilities = {}):
     ...createFenrirConfigHandlers(platform),
     ...createFenrirVfsHandlers(),
     ...createFenrirUniverseHandlers(),
+    ...createFenrirSaveHandlers(platform),
   };
 }

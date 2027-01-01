@@ -10,6 +10,13 @@ import type {
   UpdateFenrirLocalConfigInput,
 } from '../../shared/config.js';
 import type {
+  AnalyzeSaveInput,
+  FenrirSaveAnalyzeProgressEvent,
+  SaveCatalogResult,
+  SaveSummary,
+  SaveSummaryLoadResult,
+} from '../../shared/saves.js';
+import type {
   FenrirIndexProgressEvent,
   StaticUniverse,
   StaticUniverseLoadResult,
@@ -22,7 +29,7 @@ export interface FenrirSyncState {
   lastChange: WorkspaceChangedPayload | null;
 }
 
-export function useFenrirConfig() {
+export function useFenrirConfig(activeSaveKey: string | null = null) {
   const queryClient = useQueryClient();
   const [sync, setSync] = useState<FenrirSyncState>({
     connected: false,
@@ -30,6 +37,8 @@ export function useFenrirConfig() {
     lastChange: null,
   });
   const [indexProgress, setIndexProgress] = useState<FenrirIndexProgressEvent | null>(null);
+  const [saveAnalyzeProgress, setSaveAnalyzeProgress] =
+    useState<FenrirSaveAnalyzeProgressEvent | null>(null);
 
   const workspaceQuery = useQuery({
     queryKey: ['workspace'],
@@ -70,12 +79,33 @@ export function useFenrirConfig() {
     enabled: canInspectVfs,
   });
 
+  const savesCatalogQuery = useQuery({
+    queryKey: [
+      'fenrir',
+      'savesCatalog',
+      workspaceQuery.data?.workspacePath,
+      localConfigQuery.data?.config.x4UserDataPath,
+    ],
+    queryFn: () => invokeRpc<SaveCatalogResult>('fenrir:listSaves'),
+  });
+
+  const activeSaveQuery = useQuery({
+    queryKey: ['fenrir', 'saveSummary', workspaceQuery.data?.workspacePath, activeSaveKey],
+    queryFn: () =>
+      invokeRpc<SaveSummaryLoadResult, { saveKey: string }>('fenrir:getSaveSummary', {
+        saveKey: activeSaveKey!,
+      }),
+    enabled: workspaceExists && Boolean(activeSaveKey),
+  });
+
   const setWorkspacePathMutation = useMutation({
     mutationFn: (workspacePath: string) => workspaceClient.setPath(workspacePath),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['workspace'] });
       void queryClient.invalidateQueries({ queryKey: ['fenrir', 'workspaceStatus'] });
       void queryClient.invalidateQueries({ queryKey: ['fenrir', 'staticUniverse'] });
+      void queryClient.invalidateQueries({ queryKey: ['fenrir', 'savesCatalog'] });
+      void queryClient.invalidateQueries({ queryKey: ['fenrir', 'saveSummary'] });
     },
   });
 
@@ -88,6 +118,7 @@ export function useFenrirConfig() {
     onSuccess: (updated) => {
       queryClient.setQueryData(['fenrir', 'localConfig'], updated);
       void queryClient.invalidateQueries({ queryKey: ['fenrir', 'vfsSummary'] });
+      void queryClient.invalidateQueries({ queryKey: ['fenrir', 'savesCatalog'] });
     },
   });
 
@@ -128,6 +159,44 @@ export function useFenrirConfig() {
     },
   });
 
+  const analyzeSaveMutation = useMutation({
+    mutationFn: async (input: AnalyzeSaveInput) => {
+      setSaveAnalyzeProgress({
+        stage: 'opening',
+        fileName: input.filePath ?? input.saveKey ?? 'save',
+        message: 'Iniciando análisis de partida guardada...',
+        bytesRead: 0,
+        totalBytes: 0,
+        percent: 2,
+      });
+      return invokeRpc<SaveSummary, AnalyzeSaveInput>('fenrir:analyzeSave', input);
+    },
+    onSuccess: (summary) => {
+      queryClient.setQueryData<SaveSummaryLoadResult>(
+        ['fenrir', 'saveSummary', workspaceQuery.data?.workspacePath, summary.saveKey],
+        { summary, validationError: null },
+      );
+      void queryClient.invalidateQueries({ queryKey: ['fenrir', 'savesCatalog'] });
+      setSaveAnalyzeProgress(null);
+    },
+    onError: () => {
+      setSaveAnalyzeProgress(null);
+    },
+  });
+
+  const deleteSaveSummaryMutation = useMutation({
+    mutationFn: (saveKey: string) =>
+      invokeRpc<{ deleted: boolean }, { saveKey: string }>('fenrir:deleteSaveSummary', {
+        saveKey,
+      }),
+    onSuccess: (_res, saveKey) => {
+      queryClient.removeQueries({
+        queryKey: ['fenrir', 'saveSummary', workspaceQuery.data?.workspacePath, saveKey],
+      });
+      void queryClient.invalidateQueries({ queryKey: ['fenrir', 'savesCatalog'] });
+    },
+  });
+
   const detectX4PathsMutation = useMutation({
     mutationFn: () => invokeRpc<DetectedX4Paths>('fenrir:detectX4Paths'),
   });
@@ -149,10 +218,20 @@ export function useFenrirConfig() {
         return;
       }
 
+      if (event.type === 'fenrir:saveAnalyzeProgress') {
+        const payload = (event.payload ?? null) as FenrirSaveAnalyzeProgressEvent | null;
+        if (payload) {
+          setSaveAnalyzeProgress(payload);
+        }
+        return;
+      }
+
       if (event.type === 'workspace:updated') {
         void queryClient.invalidateQueries({ queryKey: ['workspace'] });
         void queryClient.invalidateQueries({ queryKey: ['fenrir', 'workspaceStatus'] });
         void queryClient.invalidateQueries({ queryKey: ['fenrir', 'staticUniverse'] });
+        void queryClient.invalidateQueries({ queryKey: ['fenrir', 'savesCatalog'] });
+        void queryClient.invalidateQueries({ queryKey: ['fenrir', 'saveSummary'] });
         return;
       }
 
@@ -165,6 +244,8 @@ export function useFenrirConfig() {
         });
         void queryClient.invalidateQueries({ queryKey: ['fenrir', 'workspaceStatus'] });
         void queryClient.invalidateQueries({ queryKey: ['fenrir', 'staticUniverse'] });
+        void queryClient.invalidateQueries({ queryKey: ['fenrir', 'savesCatalog'] });
+        void queryClient.invalidateQueries({ queryKey: ['fenrir', 'saveSummary'] });
       }
     });
   }, [queryClient]);
@@ -175,12 +256,19 @@ export function useFenrirConfig() {
       defaultPath,
     });
 
+  const pickSaveFile = (defaultPath?: string) =>
+    invokeRpc<string | null, { defaultPath?: string }>('fenrir:pickSaveFile', {
+      defaultPath,
+    });
+
   const pickWorkspaceDirectory = async () => {
     const info = await workspaceClient.pickDirectory();
     if (info) {
       void queryClient.invalidateQueries({ queryKey: ['workspace'] });
       void queryClient.invalidateQueries({ queryKey: ['fenrir', 'workspaceStatus'] });
       void queryClient.invalidateQueries({ queryKey: ['fenrir', 'staticUniverse'] });
+      void queryClient.invalidateQueries({ queryKey: ['fenrir', 'savesCatalog'] });
+      void queryClient.invalidateQueries({ queryKey: ['fenrir', 'saveSummary'] });
     }
     return info;
   };
@@ -191,15 +279,21 @@ export function useFenrirConfig() {
     staticUniverseQuery,
     localConfigQuery,
     vfsSummaryQuery,
+    savesCatalogQuery,
+    activeSaveQuery,
     setWorkspacePathMutation,
     saveLocalConfigMutation,
     saveWorkspaceConfigMutation,
     refreshStaticUniverseMutation,
+    analyzeSaveMutation,
+    deleteSaveSummaryMutation,
     detectX4PathsMutation,
     openWorkspaceFolderMutation,
     pickDirectory,
+    pickSaveFile,
     pickWorkspaceDirectory,
     sync,
     indexProgress,
+    saveAnalyzeProgress,
   };
 }

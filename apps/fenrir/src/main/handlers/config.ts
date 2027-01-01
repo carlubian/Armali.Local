@@ -24,6 +24,11 @@ import {
 
 export interface FenrirPlatformCapabilities {
   pickDirectory?: (options: { title: string; defaultPath?: string }) => Promise<string | null>;
+  pickFile?: (options: {
+    title: string;
+    defaultPath?: string;
+    filters?: { name: string; extensions: string[] }[];
+  }) => Promise<string | null>;
   openFolder?: (folderPath: string) => Promise<void>;
 }
 
