@@ -13,15 +13,81 @@ export interface MacroIndexEntry {
   extensionId?: string;
 }
 
+export interface WildcardMacroEntry {
+  pattern: string;
+  regex: RegExp;
+  specificity: number;
+  order: number;
+  vfsPath: string | null;
+  dirPrefix: string;
+  extensionId?: string;
+}
+
+function compileWildcardPattern(pattern: string): { regex: RegExp; specificity: number } {
+  let regexStr = '^';
+  let specificity = 0;
+  for (const ch of pattern) {
+    if (ch === '*') {
+      regexStr += '.*';
+    } else if (ch === '?') {
+      regexStr += '.';
+    } else {
+      regexStr += ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      specificity += 1;
+    }
+  }
+  regexStr += '$';
+  return { regex: new RegExp(regexStr, 'i'), specificity };
+}
+
 export class X4MacroIndex {
   private readonly entries: Map<string, MacroIndexEntry>;
+  private readonly wildcardEntries: WildcardMacroEntry[];
+  private readonly hasFile?: (vfsPath: string) => boolean;
 
-  constructor(entries: Map<string, MacroIndexEntry>) {
+  constructor(
+    entries: Map<string, MacroIndexEntry>,
+    wildcardEntries: WildcardMacroEntry[] = [],
+    hasFile?: (vfsPath: string) => boolean,
+  ) {
     this.entries = entries;
+    // Most specific pattern first; on tie, later load order wins
+    this.wildcardEntries = [...wildcardEntries].sort((a, b) => {
+      if (b.specificity !== a.specificity) return b.specificity - a.specificity;
+      return b.order - a.order;
+    });
+    this.hasFile = hasFile;
   }
 
   get(macroName: string): MacroIndexEntry | undefined {
-    return this.entries.get(macroName.trim().toLowerCase());
+    const key = macroName.trim().toLowerCase();
+    const exact = this.entries.get(key);
+    if (exact) {
+      return exact;
+    }
+
+    for (const wc of this.wildcardEntries) {
+      if (!wc.regex.test(key)) continue;
+      if (wc.vfsPath) {
+        return {
+          macroName: key,
+          vfsPath: wc.vfsPath,
+          extensionId: wc.extensionId,
+        };
+      }
+      if (wc.dirPrefix && this.hasFile) {
+        const candidate = normalizeVirtualPath(`${wc.dirPrefix}/${key}.xml`);
+        if (this.hasFile(candidate)) {
+          return {
+            macroName: key,
+            vfsPath: candidate,
+            extensionId: wc.extensionId,
+          };
+        }
+      }
+    }
+
+    return undefined;
   }
 
   getPath(macroName: string): string | null {
@@ -29,7 +95,7 @@ export class X4MacroIndex {
   }
 
   size(): number {
-    return this.entries.size;
+    return this.entries.size + this.wildcardEntries.length;
   }
 
   keys(): string[] {
@@ -85,6 +151,8 @@ function ingestMacroDocument(
   doc: Document,
   vfs: X4VirtualFileSystem,
   entries: Map<string, MacroIndexEntry>,
+  wildcardEntries: WildcardMacroEntry[],
+  orderRef: { value: number },
   extensionId?: string,
 ): void {
   const entryElements = getAllElementsByTag(doc, 'entry');
@@ -93,8 +161,21 @@ function ingestMacroDocument(
     const value = getAttr(el, 'value')?.trim();
     if (!name || !value) continue;
 
-    // Wildcard entries like `foo_*` are directory patterns, not concrete macros
-    if (name.includes('*')) continue;
+    if (name.includes('*') || name.includes('?')) {
+      const { regex, specificity } = compileWildcardPattern(name);
+      const candidateFile = resolveMacroVfsPath(value, vfs, extensionId);
+      const isConcreteFile = vfs.hasFile(candidateFile);
+      wildcardEntries.push({
+        pattern: name,
+        regex,
+        specificity,
+        order: orderRef.value++,
+        vfsPath: isConcreteFile ? candidateFile : null,
+        dirPrefix: normalizeVirtualPath(value).replace(/\/+$/, ''),
+        extensionId,
+      });
+      continue;
+    }
 
     entries.set(name, {
       macroName: name,
@@ -106,12 +187,14 @@ function ingestMacroDocument(
 
 /**
  * Loads `index/macros.xml` across base + subst + enabled extensions into a
- * case-insensitive `macroName -> vfsPath` map.
+ * case-insensitive `macroName -> vfsPath` map (including wildcard patterns like `as_CL_*`).
  */
 export async function loadX4MacroIndex(
   vfs: X4VirtualFileSystem,
 ): Promise<{ macroIndex: X4MacroIndex; warnings: X4VfsWarning[] }> {
   const entries = new Map<string, MacroIndexEntry>();
+  const wildcardEntries: WildcardMacroEntry[] = [];
+  const orderRef = { value: 0 };
   const warnings: X4VfsWarning[] = [];
 
   const layers = await vfs.readAllXmlLayers('index/macros.xml');
@@ -133,17 +216,31 @@ export async function loadX4MacroIndex(
         targetPath: 'index/macros.xml',
       });
       warnings.push(...diffResult.warnings);
-      ingestMacroDocument(currentDoc, vfs, entries, layer.extensionId);
+      ingestMacroDocument(
+        currentDoc,
+        vfs,
+        entries,
+        wildcardEntries,
+        orderRef,
+        layer.extensionId,
+      );
     } else {
       if (layer.layerKind === 'base' || layer.layerKind === 'subst' || !currentDoc) {
         currentDoc = layer.document;
       }
-      ingestMacroDocument(layer.document, vfs, entries, layer.extensionId);
+      ingestMacroDocument(
+        layer.document,
+        vfs,
+        entries,
+        wildcardEntries,
+        orderRef,
+        layer.extensionId,
+      );
     }
   }
 
   return {
-    macroIndex: new X4MacroIndex(entries),
+    macroIndex: new X4MacroIndex(entries, wildcardEntries, (p) => vfs.hasFile(p)),
     warnings,
   };
 }
