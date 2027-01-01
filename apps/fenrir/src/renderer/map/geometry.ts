@@ -153,61 +153,12 @@ export function buildGalaxyMapLayout(universe: StaticUniverse): GalaxyMapLayout 
       continue;
     }
 
-    // Multi-sector cluster: arrange sub-hexagons inside the parent cluster hex
-    const count = clusterSectors.length;
-    let avgX = 0;
-    let avgY = 0;
-    for (const s of clusterSectors) {
-      avgX += s.offsetX;
-      avgY += s.offsetY;
-    }
-    avgX /= count;
-    avgY /= count;
-
-    const rawOffsets = clusterSectors.map((s) => ({
-      dx: s.offsetX - avgX,
-      dy: s.offsetY - avgY,
-    }));
-
-    let maxRawDist = 0;
-    for (const o of rawOffsets) {
-      const d = Math.hypot(o.dx, o.dy);
-      if (d > maxRawDist) maxRawDist = d;
-    }
-
-    const targetSpread = outerRadius * (count <= 3 ? 0.43 : 0.46);
-    const placedOffsets: Point2D[] =
-      maxRawDist < 1e-3
-        ? clusterSectors.map((_, idx) => {
-            const angle = -Math.PI / 2 + (2 * Math.PI * idx) / count;
-            return {
-              x: Math.cos(angle) * targetSpread,
-              y: Math.sin(angle) * targetSpread,
-            };
-          })
-        : rawOffsets.map((o) => ({
-            x: (o.dx / maxRawDist) * targetSpread,
-            y: (o.dy / maxRawDist) * targetSpread,
-          }));
-
-    let minPairDist = Number.POSITIVE_INFINITY;
-    let maxPlacedDist = 0;
-    for (let i = 0; i < placedOffsets.length; i++) {
-      const a = placedOffsets[i]!;
-      maxPlacedDist = Math.max(maxPlacedDist, Math.hypot(a.x, a.y));
-      for (let j = i + 1; j < placedOffsets.length; j++) {
-        const b = placedOffsets[j]!;
-        const dist = Math.hypot(b.x - a.x, b.y - a.y);
-        if (dist > 1e-6 && dist < minPairDist) {
-          minPairDist = dist;
-        }
-      }
-    }
-
-    const baseCap = count === 2 ? outerRadius * 0.44 : count === 3 ? outerRadius * 0.4 : outerRadius * 0.34;
-    const nonOverlapCap = Number.isFinite(minPairDist) ? (minPairDist / 2) * 0.94 : baseCap;
-    const containmentCap = Math.max(outerRadius * 0.18, outerRadius * 0.94 - maxPlacedDist);
-    const subRadius = Math.max(outerRadius * 0.16, Math.min(baseCap, nonOverlapCap, containmentCap));
+    // Multi-sector cluster: snap sub-hexagons into clean canonical symmetric slots
+    // while preserving the closest directional arrangement to X4's real offsets.
+    const { placedOffsets, subRadius } = computeCanonicalSubSectorLayout(
+      clusterSectors,
+      outerRadius,
+    );
 
     for (let i = 0; i < clusterSectors.length; i++) {
       const sector = clusterSectors[i]!;
@@ -243,6 +194,149 @@ export function buildGalaxyMapLayout(universe: StaticUniverse): GalaxyMapLayout 
     hexRadius,
     clusterSpacing,
   };
+}
+
+interface CanonicalSlotSet {
+  slots: Point2D[];
+  subRadius: number;
+}
+
+function generatePermutations(n: number): number[][] {
+  const result: number[][] = [];
+  const arr = Array.from({ length: n }, (_, i) => i);
+
+  function permute(start: number): void {
+    if (start === n) {
+      result.push(arr.slice());
+      return;
+    }
+    for (let i = start; i < n; i++) {
+      const tmp = arr[start]!;
+      arr[start] = arr[i]!;
+      arr[i] = tmp;
+      permute(start + 1);
+      arr[i] = arr[start]!;
+      arr[start] = tmp;
+    }
+  }
+
+  permute(0);
+  return result;
+}
+
+function ringSlots(anglesDeg: number[], dist: number): Point2D[] {
+  return anglesDeg.map((deg) => {
+    const rad = (deg * Math.PI) / 180;
+    return { x: Math.cos(rad) * dist, y: Math.sin(rad) * dist };
+  });
+}
+
+function computeCanonicalSubSectorLayout(
+  clusterSectors: SectorDefinition[],
+  outerRadius: number,
+): { placedOffsets: Point2D[]; subRadius: number } {
+  const count = clusterSectors.length;
+  let avgX = 0;
+  let avgY = 0;
+  for (const s of clusterSectors) {
+    avgX += s.offsetX;
+    avgY += s.offsetY;
+  }
+  avgX /= count;
+  avgY /= count;
+
+  // Normalized direction vectors from the cluster's sector centroid
+  const rawDirs: Point2D[] = clusterSectors.map((s) => {
+    const dx = s.offsetX - avgX;
+    const dy = s.offsetY - avgY;
+    const len = Math.hypot(dx, dy);
+    return len > 1e-3 ? { x: dx / len, y: dy / len } : { x: 0, y: 0 };
+  });
+
+  let candidates: CanonicalSlotSet[] = [];
+
+  if (count === 2) {
+    const dHoriz = outerRadius * 0.43;
+    const dVert = outerRadius * 0.41;
+    candidates = [
+      { slots: ringSlots([180, 0], dHoriz), subRadius: outerRadius * 0.39 },
+      { slots: ringSlots([-120, 60], dHoriz), subRadius: outerRadius * 0.39 },
+      { slots: ringSlots([-60, 120], dHoriz), subRadius: outerRadius * 0.39 },
+      { slots: ringSlots([-90, 90], dVert), subRadius: outerRadius * 0.38 },
+    ];
+  } else if (count === 3) {
+    // 4 equilateral triangle orientations (including the iconic Ganymede/Europa/Io layout)
+    const d = outerRadius * 0.44;
+    const r = outerRadius * 0.36;
+    candidates = [
+      { slots: ringSlots([0, 120, 240], d), subRadius: r },
+      { slots: ringSlots([180, 60, 300], d), subRadius: r },
+      { slots: ringSlots([-90, 30, 150], d), subRadius: r },
+      { slots: ringSlots([90, -30, -150], d), subRadius: r },
+    ];
+  } else if (count === 4) {
+    const d = outerRadius * 0.46;
+    const r = outerRadius * 0.295;
+    candidates = [
+      { slots: ringSlots([-135, -45, 45, 135], d), subRadius: r },
+      { slots: ringSlots([0, 90, 180, 270], d), subRadius: r },
+    ];
+  }
+
+  if (candidates.length > 0) {
+    const perms = generatePermutations(count);
+    let bestScore = Number.NEGATIVE_INFINITY;
+    let bestCandidate = candidates[0]!;
+    let bestPerm = perms[0]!;
+
+    for (const candidate of candidates) {
+      const unitSlots = candidate.slots.map((s) => {
+        const len = Math.hypot(s.x, s.y) || 1;
+        return { x: s.x / len, y: s.y / len };
+      });
+
+      for (const perm of perms) {
+        let score = 0;
+        for (let i = 0; i < count; i++) {
+          const dir = rawDirs[i]!;
+          const slotUnit = unitSlots[perm[i]!]!;
+          score += dir.x * slotUnit.x + dir.y * slotUnit.y;
+        }
+        if (score > bestScore + 1e-9) {
+          bestScore = score;
+          bestCandidate = candidate;
+          bestPerm = perm;
+        }
+      }
+    }
+
+    const placedOffsets = bestPerm.map((slotIdx) => bestCandidate.slots[slotIdx]!);
+    return { placedOffsets, subRadius: bestCandidate.subRadius };
+  }
+
+  // Fallback for 5+ sectors: sort by angle and place on a clean regular ring
+  const indexed = rawDirs.map((d, idx) => ({
+    idx,
+    angle: d.x === 0 && d.y === 0 ? (2 * Math.PI * idx) / count : Math.atan2(d.y, d.x),
+  }));
+  indexed.sort((a, b) => a.angle - b.angle);
+
+  const ringDist = outerRadius * 0.52;
+  const chord = 2 * ringDist * Math.sin(Math.PI / count);
+  const subRadius = Math.max(
+    outerRadius * 0.14,
+    Math.min(chord * 0.44, outerRadius * 0.86 - ringDist),
+  );
+  const placedOffsets: Point2D[] = new Array<Point2D>(count);
+  for (let rank = 0; rank < count; rank++) {
+    const item = indexed[rank]!;
+    const angle = -Math.PI / 2 + (2 * Math.PI * rank) / count;
+    placedOffsets[item.idx] = {
+      x: Math.cos(angle) * ringDist,
+      y: Math.sin(angle) * ringDist,
+    };
+  }
+  return { placedOffsets, subRadius };
 }
 
 /**

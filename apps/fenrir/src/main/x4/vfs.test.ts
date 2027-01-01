@@ -227,4 +227,67 @@ describe('X4VirtualFileSystem integration with synthetic fixtures', () => {
       await vfs.close();
     }
   });
+
+  it('merges non-diff additive XML files from ext_## catalogs onto base documents (e.g. DLC mapdefaults.xml)', async () => {
+    const installDir = await makeTempDir();
+    const userDir = await makeTempDir();
+
+    await writeCatalog(installDir, '01', [
+      {
+        relPath: 'libraries/mapdefaults.xml',
+        content: `<defaults><dataset macro="cluster_01_sector001_macro"><properties><identification name="Grand Exchange I"/></properties></dataset></defaults>`,
+      },
+    ]);
+
+    const dlc1Dir = path.join(installDir, 'extensions', 'ego_dlc_terran');
+    await fs.mkdir(dlc1Dir, { recursive: true });
+    await fs.writeFile(
+      path.join(dlc1Dir, 'content.xml'),
+      `<content id="ego_dlc_terran" name="Cradle of Humanity" version="700"/>`,
+      'utf8',
+    );
+    await writeCatalog(dlc1Dir, 'ext_01', [
+      {
+        relPath: 'libraries/mapdefaults.xml',
+        content: `<defaults><dataset macro="cluster_108_sector001_macro"><properties><identification name="Saturn 1"/></properties></dataset></defaults>`,
+      },
+    ]);
+
+    const dlc2Dir = path.join(installDir, 'extensions', 'ego_dlc_mini_02');
+    await fs.mkdir(dlc2Dir, { recursive: true });
+    await fs.writeFile(
+      path.join(dlc2Dir, 'content.xml'),
+      `<content id="ego_dlc_mini_02" name="Mini DLC 2" version="700"/>`,
+      'utf8',
+    );
+    await writeCatalog(dlc2Dir, 'ext_01', [
+      {
+        relPath: 'libraries/mapdefaults.xml',
+        content: `<defaults><dataset macro="cluster_900_sector001_macro"><properties><identification name="Bonus Sector"/></properties></dataset></defaults>`,
+      },
+    ]);
+
+    const vfs = await createX4VirtualFileSystem({
+      x4InstallPath: installDir,
+      x4UserDataPath: userDir,
+    });
+
+    try {
+      const merged = await vfs.readXml('libraries/mapdefaults.xml');
+      assert.ok(merged);
+      const macros = (
+        xpath.select(
+          '//dataset/@macro',
+          merged.document as unknown as globalThis.Node,
+        ) as unknown as Array<{ value: string }>
+      ).map((a) => a.value);
+      assert.deepEqual(macros.sort(), [
+        'cluster_01_sector001_macro',
+        'cluster_108_sector001_macro',
+        'cluster_900_sector001_macro',
+      ]);
+    } finally {
+      await vfs.close();
+    }
+  });
 });

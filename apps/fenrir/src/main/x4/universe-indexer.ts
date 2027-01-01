@@ -534,8 +534,11 @@ export async function indexStaticUniverse(
           sectorByConnName.set(connName, rawSector);
         }
         sectorByConnName.set(macroRef, rawSector);
-      } else if (ref === 'superhighways' || ref === 'sectorhighways') {
-        if (macroRef) {
+      } else if (ref === 'sechighways' || ref === 'superhighways' || ref === 'sectorhighways') {
+        const inlineConns = findFirstChildByTag(macroEl, 'connections');
+        if (inlineConns) {
+          intraClusterConnectionEls.push({ cluster: rawCluster, connEl });
+        } else if (macroRef) {
           rawCluster.highwayMacroRefs.push(macroRef);
         } else {
           intraClusterConnectionEls.push({ cluster: rawCluster, connEl });
@@ -734,39 +737,77 @@ export async function indexStaticUniverse(
     }
   }
 
-  // 6b. Intra-cluster connections (direct path connections + superhighway macros)
+  // 6b. Intra-cluster connections (direct path connections + inline sechighways + superhighway macros)
   for (const { connEl } of intraClusterConnectionEls) {
     const connName = getAttr(connEl, 'name') ?? '';
+    const connRef = (getAttr(connEl, 'ref') ?? '').toLowerCase();
     const pathA = getAttr(connEl, 'path');
     const macroEl = findFirstChildByTag(connEl, 'macro');
     const pathB = getAttr(macroEl, 'path');
-    if (!pathA || !pathB) continue;
 
-    const sideA = resolvePathToSectorAndGate(
-      pathA,
-      clusterByConnName,
-      sectorByConnName,
-      gateMetaByKey,
-    );
-    const sideB = resolvePathToSectorAndGate(
-      pathB,
-      clusterByConnName,
-      sectorByConnName,
-      gateMetaByKey,
-    );
-    if (!sideA || !sideB) continue;
+    if (pathA && pathB) {
+      const sideA = resolvePathToSectorAndGate(
+        pathA,
+        clusterByConnName,
+        sectorByConnName,
+        gateMetaByKey,
+      );
+      const sideB = resolvePathToSectorAndGate(
+        pathB,
+        clusterByConnName,
+        sectorByConnName,
+        gateMetaByKey,
+      );
+      if (!sideA || !sideB) continue;
 
-    const initiallyActive =
-      parseBoolAttr(macroEl ?? connEl, 'active', true) &&
-      (sideA.gateMeta?.initiallyActive ?? true) &&
-      (sideB.gateMeta?.initiallyActive ?? true);
+      const initiallyActive =
+        parseBoolAttr(macroEl ?? connEl, 'active', true) &&
+        (sideA.gateMeta?.initiallyActive ?? true) &&
+        (sideB.gateMeta?.initiallyActive ?? true);
 
-    const type =
-      sideA.gateMeta?.type ??
-      sideB.gateMeta?.type ??
-      classifyConnectionType(`${connName} ${pathA} ${pathB}`, 'superhighway');
+      const type =
+        sideA.gateMeta?.type ??
+        sideB.gateMeta?.type ??
+        classifyConnectionType(`${connName} ${pathA} ${pathB}`, 'superhighway');
 
-    registerConnection(sideA.sectorId, sideB.sectorId, type, initiallyActive, true);
+      registerConnection(sideA.sectorId, sideB.sectorId, type, initiallyActive, true);
+      continue;
+    }
+
+    // Inline superhighway / sechighway endpoints inside cluster connection macro
+    const inlineConns = findFirstChildByTag(macroEl, 'connections');
+    if (inlineConns) {
+      let entryPath: string | null = null;
+      let exitPath: string | null = null;
+      for (const hc of getChildElementsByTag(inlineConns, 'connection')) {
+        const hRef = (getAttr(hc, 'ref') ?? '').toLowerCase();
+        const hMacro = findFirstChildByTag(hc, 'macro');
+        const p = getAttr(hMacro, 'path') ?? getAttr(hc, 'path');
+        if (hRef === 'entrypoint') entryPath = p;
+        if (hRef === 'exitpoint') exitPath = p;
+      }
+
+      const sideA = resolvePathToSectorAndGate(
+        entryPath,
+        clusterByConnName,
+        sectorByConnName,
+        gateMetaByKey,
+      );
+      const sideB = resolvePathToSectorAndGate(
+        exitPath,
+        clusterByConnName,
+        sectorByConnName,
+        gateMetaByKey,
+      );
+      if (sideA && sideB) {
+        const initiallyActive =
+          parseBoolAttr(macroEl ?? connEl, 'active', true) &&
+          (sideA.gateMeta?.initiallyActive ?? true) &&
+          (sideB.gateMeta?.initiallyActive ?? true);
+        const type = classifyConnectionType(`${connName} ${connRef}`, 'superhighway');
+        registerConnection(sideA.sectorId, sideB.sectorId, type, initiallyActive, true);
+      }
+    }
   }
 
   for (const rawCluster of rawClusters) {

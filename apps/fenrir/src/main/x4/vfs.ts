@@ -226,6 +226,22 @@ export class X4VirtualFileSystem {
           targetPath: normalized,
         });
         warnings.push(...diffResult.warnings);
+      } else if (
+        currentDoc?.documentElement &&
+        parsedDoc.documentElement &&
+        currentDoc.documentElement.tagName.toLowerCase() ===
+          parsedDoc.documentElement.tagName.toLowerCase()
+      ) {
+        // In X4, non-diff XML files in `ext_##` / extension folders (such as official DLC
+        // `libraries/mapdefaults.xml` or `libraries/region_definitions.xml`) are additive
+        // rather than replacing the base document (only `subst_##` replaces).
+        const targetRoot = currentDoc.documentElement;
+        const sourceChildren = parsedDoc.documentElement.childNodes;
+        for (let i = 0; i < sourceChildren.length; i++) {
+          const child = sourceChildren.item(i);
+          if (!child) continue;
+          targetRoot.appendChild(currentDoc.importNode(child, true));
+        }
       } else {
         currentDoc = parsedDoc;
       }

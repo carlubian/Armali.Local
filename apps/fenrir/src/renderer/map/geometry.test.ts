@@ -177,6 +177,72 @@ describe('map/geometry', () => {
     assert.equal(hitTestSector(layout, -99_000_000, -99_000_000), null);
   });
 
+  it('snaps skewed/collinear 3-sector clusters (like Saturn/Titan) into uniform symmetric slots', () => {
+    const universe = createSampleUniverse();
+    // Simulate Saturn (cluster_108) collinear vertical offsets
+    universe.sectors = [
+      {
+        id: 'c108_s1',
+        clusterId: 'cluster_multi',
+        name: 'Saturn 1',
+        offsetX: 0,
+        offsetY: 0,
+        ownerFactionId: 'terran',
+        ownerSource: 'mapdefaults',
+        sunlight: 100,
+        resources: createEmptySectorResources(),
+      },
+      {
+        id: 'c108_s2',
+        clusterId: 'cluster_multi',
+        name: 'Titan',
+        offsetX: -55_073_532,
+        offsetY: 159_401_120,
+        ownerFactionId: null,
+        ownerSource: 'none',
+        sunlight: 100,
+        resources: createEmptySectorResources(),
+      },
+      {
+        id: 'c108_s3',
+        clusterId: 'cluster_multi',
+        name: 'Saturn 2',
+        offsetX: -32_631_400,
+        offsetY: -134_273_000,
+        ownerFactionId: 'terran',
+        ownerSource: 'mapdefaults',
+        sunlight: 100,
+        resources: createEmptySectorResources(),
+      },
+    ];
+    universe.clusters = [
+      {
+        id: 'cluster_multi',
+        name: 'Saturn',
+        x: 0,
+        y: 0,
+        sectorIds: ['c108_s1', 'c108_s2', 'c108_s3'],
+      },
+    ];
+
+    const layout = buildGalaxyMapLayout(universe);
+    const parent = layout.clusterById.get('cluster_multi')!;
+    const subs = ['c108_s1', 'c108_s2', 'c108_s3'].map((id) => layout.sectorById.get(id)!);
+
+    // Every sub-sector gets the full canonical radius (>= 35% of parent radius)
+    for (const s of subs) {
+      assert.ok(s.radius >= parent.radius * 0.35);
+    }
+    // Pairwise distances are equal (equilateral triangle)
+    const d01 = Math.hypot(subs[1]!.x - subs[0]!.x, subs[1]!.y - subs[0]!.y);
+    const d12 = Math.hypot(subs[2]!.x - subs[1]!.x, subs[2]!.y - subs[1]!.y);
+    const d20 = Math.hypot(subs[0]!.x - subs[2]!.x, subs[0]!.y - subs[2]!.y);
+    assert.ok(Math.abs(d01 - d12) < 1e-3);
+    assert.ok(Math.abs(d12 - d20) < 1e-3);
+    // Directional alignment preserved: s2 (+Y) is below s3 (-Y)
+    assert.ok(subs[1]!.y > subs[2]!.y);
+  });
+
   it('converts world/screen coordinates and keeps cursor point fixed when zooming', () => {
     const universe = createSampleUniverse();
     const layout = buildGalaxyMapLayout(universe);
