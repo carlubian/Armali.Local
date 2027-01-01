@@ -168,7 +168,7 @@ export async function createArmaliApp(options: CreateArmaliAppOptions): Promise<
     if (!handler) {
       throw new Error(`Unknown IPC RPC method: ${method}`);
     }
-    return handler(input);
+    return handler(input, { emitEvent });
   });
 
   await createWindow();

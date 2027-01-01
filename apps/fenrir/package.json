@@ -1,0 +1,44 @@
+{
+  "name": "@armali/fenrir",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "dev:web": "vite --config vite.web.config.ts --configLoader runner",
+    "build": "electron-vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import ./scripts/ts-loader.mjs --test src/**/*.test.ts",
+    "dist:win": "electron-vite build && electron-builder --win"
+  },
+  "dependencies": {
+    "@armali/electron-core": "workspace:*",
+    "@armali/runtime": "workspace:*",
+    "@armali/storage": "workspace:*",
+    "@armali/ui": "workspace:*",
+    "@armali/workspace": "workspace:*",
+    "@tanstack/react-query": "catalog:",
+    "@xmldom/xmldom": "^0.9.12",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "saxes": "^6.0.0",
+    "xpath": "^0.1.0",
+    "zod": "catalog:",
+    "zustand": "catalog:"
+  },
+  "devDependencies": {
+    "@armali/config": "workspace:*",
+    "@tailwindcss/vite": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "electron": "catalog:",
+    "electron-builder": "catalog:",
+    "electron-vite": "catalog:",
+    "tailwindcss": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:"
+  }
+}
