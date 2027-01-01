@@ -17,7 +17,10 @@
     "dev:template:web": "pnpm --filter @armali/app-template dev:web",
     "dev:antea": "pnpm --filter @armali/antea dev",
     "dev:antea:web": "pnpm --filter @armali/antea dev:web",
-    "dist:antea": "pnpm --filter @armali/antea dist:win"
+    "dist:antea": "pnpm --filter @armali/antea dist:win",
+    "dev:fenrir": "pnpm --filter @armali/fenrir dev",
+    "dev:fenrir:web": "pnpm --filter @armali/fenrir dev:web",
+    "dist:fenrir": "pnpm --filter @armali/fenrir dist:win"
   },
   "devDependencies": {
     "prettier": "catalog:",

@@ -1,0 +1,139 @@
+import { useEffect, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { invokeRpc, subscribeArmaliEvents, workspaceClient } from '@armali/runtime/client';
+import type { WorkspaceChangedPayload } from '@armali/runtime';
+import type {
+  DetectedX4Paths,
+  FenrirLocalConfigStatus,
+  FenrirWorkspaceConfig,
+  FenrirWorkspaceStatus,
+  UpdateFenrirLocalConfigInput,
+} from '../../shared/config.js';
+
+export interface FenrirSyncState {
+  connected: boolean;
+  lastEventAt: string | null;
+  lastChange: WorkspaceChangedPayload | null;
+}
+
+export function useFenrirConfig() {
+  const queryClient = useQueryClient();
+  const [sync, setSync] = useState<FenrirSyncState>({
+    connected: false,
+    lastEventAt: null,
+    lastChange: null,
+  });
+
+  const workspaceQuery = useQuery({
+    queryKey: ['workspace'],
+    queryFn: () => workspaceClient.getInfo(),
+  });
+
+  const workspaceExists = Boolean(
+    workspaceQuery.data?.workspacePath && workspaceQuery.data?.exists,
+  );
+
+  const fenrirWorkspaceQuery = useQuery({
+    queryKey: ['fenrir', 'workspaceStatus', workspaceQuery.data?.workspacePath],
+    queryFn: () => invokeRpc<FenrirWorkspaceStatus>('fenrir:initWorkspace'),
+    enabled: workspaceExists,
+  });
+
+  const localConfigQuery = useQuery({
+    queryKey: ['fenrir', 'localConfig'],
+    queryFn: () => invokeRpc<FenrirLocalConfigStatus>('fenrir:getLocalConfig'),
+  });
+
+  const setWorkspacePathMutation = useMutation({
+    mutationFn: (workspacePath: string) => workspaceClient.setPath(workspacePath),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['workspace'] });
+      void queryClient.invalidateQueries({ queryKey: ['fenrir', 'workspaceStatus'] });
+    },
+  });
+
+  const saveLocalConfigMutation = useMutation({
+    mutationFn: (input: UpdateFenrirLocalConfigInput) =>
+      invokeRpc<FenrirLocalConfigStatus, UpdateFenrirLocalConfigInput>(
+        'fenrir:saveLocalConfig',
+        input,
+      ),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(['fenrir', 'localConfig'], updated);
+    },
+  });
+
+  const saveWorkspaceConfigMutation = useMutation({
+    mutationFn: (config: FenrirWorkspaceConfig) =>
+      invokeRpc<FenrirWorkspaceStatus, FenrirWorkspaceConfig>(
+        'fenrir:saveWorkspaceConfig',
+        config,
+      ),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(
+        ['fenrir', 'workspaceStatus', workspaceQuery.data?.workspacePath],
+        updated,
+      );
+    },
+  });
+
+  const detectX4PathsMutation = useMutation({
+    mutationFn: () => invokeRpc<DetectedX4Paths>('fenrir:detectX4Paths'),
+  });
+
+  const openWorkspaceFolderMutation = useMutation({
+    mutationFn: () =>
+      invokeRpc<{ opened: boolean; path: string }>('fenrir:openWorkspaceFolder'),
+  });
+
+  useEffect(() => {
+    setSync((prev) => ({ ...prev, connected: true }));
+
+    return subscribeArmaliEvents((event) => {
+      if (event.type === 'workspace:updated') {
+        void queryClient.invalidateQueries({ queryKey: ['workspace'] });
+        void queryClient.invalidateQueries({ queryKey: ['fenrir', 'workspaceStatus'] });
+        return;
+      }
+
+      if (event.type === 'workspace:changed') {
+        const payload = (event.payload ?? null) as WorkspaceChangedPayload | null;
+        setSync({
+          connected: true,
+          lastEventAt: new Date().toISOString(),
+          lastChange: payload,
+        });
+        void queryClient.invalidateQueries({ queryKey: ['fenrir', 'workspaceStatus'] });
+      }
+    });
+  }, [queryClient]);
+
+  const pickDirectory = (title: string, defaultPath?: string) =>
+    invokeRpc<string | null, { title: string; defaultPath?: string }>('fenrir:pickDirectory', {
+      title,
+      defaultPath,
+    });
+
+  const pickWorkspaceDirectory = async () => {
+    const info = await workspaceClient.pickDirectory();
+    if (info) {
+      void queryClient.invalidateQueries({ queryKey: ['workspace'] });
+      void queryClient.invalidateQueries({ queryKey: ['fenrir', 'workspaceStatus'] });
+    }
+    return info;
+  };
+
+  return {
+    workspaceQuery,
+    fenrirWorkspaceQuery,
+    localConfigQuery,
+    setWorkspacePathMutation,
+    saveLocalConfigMutation,
+    saveWorkspaceConfigMutation,
+    detectX4PathsMutation,
+    openWorkspaceFolderMutation,
+    pickDirectory,
+    pickWorkspaceDirectory,
+    sync,
+  };
+}
