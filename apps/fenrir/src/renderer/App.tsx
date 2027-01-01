@@ -38,6 +38,7 @@ export function App() {
   const [saveColorMode, setSaveColorMode] = useState<SaveMapColorMode>('owner');
   const [referenceFactionId, setReferenceFactionId] = useState<string>('player');
   const [selectedSectorId, setSelectedSectorId] = useState<string | null>(null);
+  const [dismissedBannerKey, setDismissedBannerKey] = useState<string | null>(null);
   const mapRef = useRef<GalaxyMapCanvasHandle | null>(null);
 
   const {
@@ -434,10 +435,64 @@ export function App() {
     localCfg?.validationError ||
     staticUniverseError ||
     activeSaveError ||
+    savesCatalog?.indexValidationError ||
     (refreshStaticUniverseMutation.error instanceof Error
       ? refreshStaticUniverseMutation.error.message
       : null) ||
     (analyzeSaveMutation.error instanceof Error ? analyzeSaveMutation.error.message : null);
+
+  const missingStaticSectorsCount = useMemo(() => {
+    if (!activeSave || !staticUniverse) return 0;
+    const staticIds = new Set(staticUniverse.sectors.map((s) => s.id));
+    let missing = 0;
+    for (const sectorId of Object.keys(activeSave.sectors)) {
+      if (!staticIds.has(sectorId)) {
+        missing += 1;
+      }
+    }
+    return missing;
+  }, [activeSave, staticUniverse]);
+
+  const mapBanner = useMemo<{
+    key: string;
+    tone: 'error' | 'warning';
+    title: string;
+    message: string;
+  } | null>(() => {
+    if (validationWarning) {
+      return {
+        key: `err:${validationWarning}`,
+        tone: 'error',
+        title: 'Aviso de validación',
+        message: validationWarning,
+      };
+    }
+    if (screen === 'save' && activeSave) {
+      if (missingStaticSectorsCount > 0) {
+        return {
+          key: `missing:${activeSave.saveKey}:${missingStaticSectorsCount}`,
+          tone: 'warning',
+          title: 'Índice estático desactualizado',
+          message: `La partida contiene ${missingStaticSectorsCount} sector(es) que no figuran en static-universe.json. Usa "Refrescar datos" en Planear partida.`,
+        };
+      }
+      if (activeCatalogItem?.status === 'stale') {
+        return {
+          key: `stale:${activeSave.saveKey}:${activeSave.source.sourceMtimeMs}`,
+          tone: 'warning',
+          title: 'Partida modificada en disco',
+          message: `El archivo ${activeSave.source.sourceFileName} cambió desde el último análisis. Usa "Reanalizar" en el Ribbon para actualizarlo.`,
+        };
+      }
+    }
+    return null;
+  }, [
+    validationWarning,
+    screen,
+    activeSave,
+    missingStaticSectorsCount,
+    activeCatalogItem?.status,
+  ]);
 
   const selectedSectorName = useMemo(() => {
     if (!selectedSectorId || !staticUniverse) return null;
@@ -563,16 +618,50 @@ export function App() {
           flush
         >
           {mapVisible && staticUniverse ? (
-            <GalaxyMapCanvas
-              ref={mapRef}
-              universe={staticUniverse}
-              selectedSectorId={selectedSectorId}
-              onSelectSector={setSelectedSectorId}
-              highlightMode={currentHighlight}
-              differentiateConnectionTypes={differentiateConnectionTypes}
-              showInactiveConnections={showInactiveConnections}
-              saveOverlay={saveOverlay}
-            />
+            <div className="flex h-full w-full flex-col">
+              {mapBanner && dismissedBannerKey !== mapBanner.key && (
+                <div
+                  className="flex items-center justify-between gap-3 px-4 py-2 text-xs"
+                  style={
+                    mapBanner.tone === 'error'
+                      ? {
+                          background: 'rgba(231, 76, 60, 0.14)',
+                          borderBottom: '1px solid rgba(231, 76, 60, 0.35)',
+                        }
+                      : {
+                          background: 'rgba(245, 158, 11, 0.14)',
+                          borderBottom: '1px solid rgba(245, 158, 11, 0.35)',
+                        }
+                  }
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    <Icon name="info" size={14} />
+                    <span className="truncate">
+                      <strong>{mapBanner.title}:</strong> {mapBanner.message}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="shrink-0 rounded px-1.5 py-0.5 text-[11px] opacity-75 hover:opacity-100"
+                    onClick={() => setDismissedBannerKey(mapBanner.key)}
+                  >
+                    Ocultar
+                  </button>
+                </div>
+              )}
+              <div className="min-h-0 flex-1">
+                <GalaxyMapCanvas
+                  ref={mapRef}
+                  universe={staticUniverse}
+                  selectedSectorId={selectedSectorId}
+                  onSelectSector={setSelectedSectorId}
+                  highlightMode={currentHighlight}
+                  differentiateConnectionTypes={differentiateConnectionTypes}
+                  showInactiveConnections={showInactiveConnections}
+                  saveOverlay={saveOverlay}
+                />
+              </div>
+            </div>
           ) : (
             <div className="flex h-full w-full flex-col items-center justify-center p-8">
               <div className="flex max-w-xl flex-col gap-5 text-center">
@@ -642,6 +731,18 @@ export function App() {
                 </div>
 
                 <div className="flex flex-wrap items-center justify-center gap-3">
+                  {!staticUniverse && canRefreshStaticUniverse && (
+                    <Button
+                      variant="primary"
+                      icon="database"
+                      disabled={refreshStaticUniverseMutation.isPending}
+                      onClick={() => refreshStaticUniverseMutation.mutate()}
+                    >
+                      {refreshStaticUniverseMutation.isPending
+                        ? 'Indexando...'
+                        : 'Indexar universo estático'}
+                    </Button>
+                  )}
                   {screen === 'save' && staticUniverse && ws?.exists && (
                     <Button
                       variant="primary"
@@ -654,7 +755,12 @@ export function App() {
                   )}
                   {!allPathsReady && (
                     <Button
-                      variant={screen === 'save' && staticUniverse ? 'secondary' : 'primary'}
+                      variant={
+                        (!staticUniverse && canRefreshStaticUniverse) ||
+                        (screen === 'save' && staticUniverse)
+                          ? 'secondary'
+                          : 'primary'
+                      }
                       icon="gear-six"
                       onClick={() => setPathsDialogOpen(true)}
                     >

@@ -99,7 +99,8 @@ export function SectorInspectorAside({
   onNavigateToSector,
 }: SectorInspectorAsideProps) {
   const extensionsList = staticUniverse?.extensions ?? vfsSummary?.enabledExtensions ?? [];
-  const totalWarnings = staticUniverse?.warnings.length ?? vfsSummary?.warnings.length ?? 0;
+  const warningsList = staticUniverse?.warnings ?? vfsSummary?.warnings ?? [];
+  const totalWarnings = warningsList.length;
 
   const lookup = useMemo(() => {
     if (!staticUniverse) return null;
@@ -641,9 +642,39 @@ export function SectorInspectorAside({
           </div>
         )}
         {totalWarnings > 0 && (
-          <div className="text-xs" style={{ color: 'var(--apricot-ink, #f59e0b)' }}>
-            {totalWarnings} aviso(s) durante el escaneo/indexado
-          </div>
+          <details className="mt-1 text-xs">
+            <summary
+              className="cursor-pointer select-none font-medium"
+              style={{ color: 'var(--apricot-ink, #f59e0b)' }}
+            >
+              {totalWarnings} aviso(s) durante el escaneo/indexado
+            </summary>
+            <div className="mt-1.5 flex max-h-40 flex-col gap-1.5 overflow-y-auto pr-1 text-[11px]">
+              {warningsList.slice(0, 30).map((w, idx) => (
+                <div
+                  key={`${w.code}-${idx}`}
+                  className="rounded p-1.5"
+                  style={{
+                    background: 'rgba(245, 158, 11, 0.08)',
+                    border: '1px solid rgba(245, 158, 11, 0.2)',
+                  }}
+                >
+                  <div className="font-mono text-[10px] opacity-80">
+                    {w.code}
+                    {w.source ? ` · ${w.source}` : ''}
+                  </div>
+                  <div className="mt-0.5 break-words" style={{ color: 'var(--ink-muted)' }}>
+                    {w.message}
+                  </div>
+                </div>
+              ))}
+              {warningsList.length > 30 && (
+                <div className="text-[10px]" style={{ color: 'var(--ink-muted)' }}>
+                  ...y {warningsList.length - 30} aviso(s) más.
+                </div>
+              )}
+            </div>
+          </details>
         )}
       </div>
 

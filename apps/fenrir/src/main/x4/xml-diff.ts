@@ -99,6 +99,89 @@ function getOperationPayloadNodes(opElement: Element): Node[] {
   });
 }
 
+const SIMPLE_XPATH_RE =
+  /^(?:\/[A-Za-z_][\w:-]*(?:\[@[A-Za-z_][\w:-]*=(?:'[^']*'|"[^"]*")\])*)+(?:\/@[A-Za-z_][\w:-]*)?$/;
+const STEP_PREDICATE_RE = /\[@([A-Za-z_][\w:-]*)=(?:'([^']*)'|"([^"]*)")\]/g;
+
+/**
+ * Fast-path evaluator for simple absolute XPath selectors like
+ * `/colormap/mappings/mapping[@id='foo']/@ref` or `/macros/macro[@name='x']/connections`.
+ * Avoids `xpath` library overhead on large XML documents with hundreds of diff operations.
+ * Returns `null` when the selector is not eligible and must fall back to full `xpath.select`.
+ */
+function tryFastSelectNodes(selector: string, targetDoc: Document): Node[] | null {
+  if (!SIMPLE_XPATH_RE.test(selector)) {
+    return null;
+  }
+
+  const root = targetDoc.documentElement;
+  if (!root) return [];
+
+  const parts = selector.slice(1).split('/');
+  let attrTarget: string | null = null;
+  if (parts.length > 0 && parts[parts.length - 1]!.startsWith('@')) {
+    attrTarget = parts.pop()!.slice(1);
+  }
+
+  if (parts.length === 0) return null;
+
+  const parseStep = (raw: string): { tag: string; predicates: Array<[string, string]> } => {
+    const bracketIdx = raw.indexOf('[');
+    if (bracketIdx < 0) {
+      return { tag: raw, predicates: [] };
+    }
+    const tag = raw.slice(0, bracketIdx);
+    const predicates: Array<[string, string]> = [];
+    STEP_PREDICATE_RE.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    while ((m = STEP_PREDICATE_RE.exec(raw.slice(bracketIdx))) !== null) {
+      predicates.push([m[1]!, m[2] ?? m[3] ?? '']);
+    }
+    return { tag, predicates };
+  };
+
+  const matchesStep = (el: Element, tag: string, predicates: Array<[string, string]>): boolean => {
+    if (el.tagName !== tag) return false;
+    for (const [attrName, expected] of predicates) {
+      if (el.getAttribute(attrName) !== expected) return false;
+    }
+    return true;
+  };
+
+  const firstStep = parseStep(parts[0]!);
+  if (!matchesStep(root, firstStep.tag, firstStep.predicates)) {
+    return [];
+  }
+
+  let current: Element[] = [root];
+  for (let i = 1; i < parts.length; i++) {
+    const step = parseStep(parts[i]!);
+    const next: Element[] = [];
+    for (const parent of current) {
+      for (let child = parent.firstChild; child !== null; child = child.nextSibling) {
+        if (child.nodeType === ELEMENT_NODE && matchesStep(child as Element, step.tag, step.predicates)) {
+          next.push(child as Element);
+        }
+      }
+    }
+    if (next.length === 0) return [];
+    current = next;
+  }
+
+  if (attrTarget !== null) {
+    const attrs: Node[] = [];
+    for (const el of current) {
+      const attrNode = el.getAttributeNode(attrTarget);
+      if (attrNode) {
+        attrs.push(attrNode);
+      }
+    }
+    return attrs;
+  }
+
+  return current;
+}
+
 function selectNodes(
   selector: string,
   targetDoc: Document,
@@ -106,7 +189,9 @@ function selectNodes(
   warnings: X4VfsWarning[],
 ): Node[] {
   try {
-    const selected = xpath.select(selector, targetDoc as unknown as globalThis.Node);
+    const fast = tryFastSelectNodes(selector, targetDoc);
+    const selected =
+      fast !== null ? fast : xpath.select(selector, targetDoc as unknown as globalThis.Node);
     if (!Array.isArray(selected) || selected.length === 0) {
       warnings.push({
         code: 'DIFF_SEL_NOT_FOUND',

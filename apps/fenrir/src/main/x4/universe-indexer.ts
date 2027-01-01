@@ -15,7 +15,11 @@ import type { X4VfsWarning } from '../../shared/vfs.js';
 import { extractX4Factions } from './factions.js';
 import { loadX4Localization, type X4Localization } from './localization.js';
 import { DEFAULT_GALAXY_MACRO, loadX4MacroIndex, type X4MacroIndex } from './macros.js';
-import { accumulateSectorResources, loadX4RegionResources } from './resources.js';
+import {
+  accumulateSectorResources,
+  loadX4RegionResources,
+  type SectorResourceAreaRef,
+} from './resources.js';
 import type { X4VirtualFileSystem } from './vfs.js';
 import {
   findFirstChildByTag,
@@ -36,6 +40,7 @@ const NON_TERRITORIAL_FACTIONS = new Set([
   'smuggler',
   'visitor',
   'criminal',
+  'khaak',
 ]);
 
 const DEFAULT_CLUSTER_SPACING = 15_000_000;
@@ -44,9 +49,11 @@ interface MapDefaultInfo {
   name: string | null;
   sunlight: number | null;
   ownerFactionId: string | null;
+  resourceAreas: SectorResourceAreaRef[];
 }
 
 interface GodStationVote {
+  defenceStations: number;
   adminStations: number;
   totalStations: number;
 }
@@ -143,20 +150,85 @@ async function loadMapDefaults(
       getAttr(identEl, 'owner') ??
       getAttr(datasetEl, 'owner');
 
+    const resourceAreasEl = findFirstChildByTag(propsEl, 'resourceareas');
+    const parsedAreas: SectorResourceAreaRef[] = [];
+    if (resourceAreasEl) {
+      for (const areaNode of getChildElementsByTag(resourceAreasEl, 'resourcearea')) {
+        const ref = getAttr(areaNode, 'ref')?.trim().toLowerCase();
+        if (!ref) continue;
+        const amount = getNumberAttr(areaNode, 'amount', 1);
+        if (amount > 0) {
+          parsedAreas.push({ ref, amount });
+        }
+      }
+    }
+
     const existing = defaults.get(macro);
     defaults.set(macro, {
       name: resolvedName || existing?.name || null,
       sunlight: sunlight ?? existing?.sunlight ?? null,
       ownerFactionId: normalizeOwnerId(ownerRaw) ?? existing?.ownerFactionId ?? null,
+      resourceAreas:
+        parsedAreas.length > 0
+          ? [...(existing?.resourceAreas ?? []), ...parsedAreas]
+          : (existing?.resourceAreas ?? []),
     });
   }
 
   return defaults;
 }
 
+function isInsideGamestartElement(el: Element): boolean {
+  let parent = el.parentNode;
+  while (parent) {
+    if (parent.nodeType === 1 && parent.nodeName.toLowerCase() === 'gamestart') {
+      return true;
+    }
+    parent = parent.parentNode;
+  }
+  return false;
+}
+
+function isGamestartOnlyStation(stationEl: Element): boolean {
+  if (isInsideGamestartElement(stationEl)) {
+    return true;
+  }
+  const quotasEl = findFirstChildByTag(stationEl, 'quotas');
+  if (!quotasEl) return false;
+  const quotas = getChildElementsByTag(quotasEl, 'quota');
+  if (quotas.length === 0) return false;
+  return quotas.every((q) => Boolean(getAttr(q, 'gamestart')));
+}
+
+function resolveGodLocationSector(
+  locClass: string,
+  locMacro: string,
+  zoneMacroToSectorId: Map<string, string>,
+  knownSectorIds: Set<string>,
+): string | null {
+  if (knownSectorIds.has(locMacro)) {
+    return locMacro;
+  }
+  const fromZoneMap = zoneMacroToSectorId.get(locMacro);
+  if (fromZoneMap) {
+    return fromZoneMap;
+  }
+  if (locClass === 'sector') {
+    return locMacro;
+  }
+  // Fallback: extract embedded sector macro from zone names like "zone001_cluster_06_sector001_macro"
+  const stripped = locMacro.replace(/^t?zone\d*_?/i, '');
+  if (knownSectorIds.has(stripped)) {
+    return stripped;
+  }
+  return null;
+}
+
 async function loadGodSectorOwners(
   vfs: X4VirtualFileSystem,
   warnings: X4VfsWarning[],
+  zoneMacroToSectorId: Map<string, string>,
+  knownSectorIds: Set<string>,
 ): Promise<Map<string, string>> {
   const votesBySector = new Map<string, Map<string, GodStationVote>>();
   const xml = await vfs.readXml('libraries/god.xml');
@@ -176,8 +248,19 @@ async function loadGodSectorOwners(
   ]);
 
   for (const stationEl of getAllElementsByTag(xml.document, 'station')) {
+    // Nested <station> inside <station> defines loadout/select, not a top-level god entry
+    if (
+      stationEl.parentNode &&
+      stationEl.parentNode.nodeType === 1 &&
+      stationEl.parentNode.nodeName.toLowerCase() === 'station'
+    ) {
+      continue;
+    }
+
+    if (isGamestartOnlyStation(stationEl)) continue;
+
     const owner = normalizeOwnerId(getAttr(stationEl, 'owner') ?? getAttr(stationEl, 'race'));
-    if (!owner) continue;
+    if (!owner || owner === 'player') continue;
 
     const locationEl = findFirstChildByTag(stationEl, 'location');
     if (!locationEl) continue;
@@ -186,30 +269,54 @@ async function loadGodSectorOwners(
     const locMacro = getAttr(locationEl, 'macro')?.trim().toLowerCase();
     if (!locMacro) continue;
 
-    // Extract sector macro directly or infer from zone macro if possible
-    if (locClass !== 'sector' && !locMacro.includes('sector')) continue;
+    const sectorId = resolveGodLocationSector(
+      locClass,
+      locMacro,
+      zoneMacroToSectorId,
+      knownSectorIds,
+    );
+    if (!sectorId) continue;
 
     const stationId = (getAttr(stationEl, 'id') ?? '').toLowerCase();
     const stationType = (getAttr(stationEl, 'type') ?? '').toLowerCase();
-    const isAdmin =
-      adminTypes.has(stationType) ||
-      stationId.includes('defence') ||
-      stationId.includes('defense') ||
-      stationId.includes('admin') ||
-      stationId.includes('shipyard') ||
-      stationId.includes('wharf') ||
-      stationId.includes('trading');
+    const innerStationEl = findFirstChildByTag(stationEl, 'station');
+    const constructionPlan = (getAttr(innerStationEl, 'constructionplan') ?? '').toLowerCase();
+    const selectEl = findFirstChildByTag(innerStationEl, 'select');
+    const selectTags = (getAttr(selectEl, 'tags') ?? '').toLowerCase();
 
-    let sectorVotes = votesBySector.get(locMacro);
+    const combinedHints = `${stationType} ${stationId} ${constructionPlan} ${selectTags}`;
+    const isDefence =
+      combinedHints.includes('defence') ||
+      combinedHints.includes('defense') ||
+      combinedHints.includes('admin');
+    const isAdmin =
+      isDefence ||
+      adminTypes.has(stationType) ||
+      combinedHints.includes('shipyard') ||
+      combinedHints.includes('wharf') ||
+      combinedHints.includes('tradingstation') ||
+      combinedHints.includes('trading') ||
+      combinedHints.includes('equipmentdock');
+
+    // Only stations with an Admin Centre (defence, shipyard, wharf, trading, equipmentdock)
+    // claim sector ownership in X4; regular factories do not.
+    if (!isAdmin) continue;
+
+    let sectorVotes = votesBySector.get(sectorId);
     if (!sectorVotes) {
       sectorVotes = new Map();
-      votesBySector.set(locMacro, sectorVotes);
+      votesBySector.set(sectorId, sectorVotes);
     }
 
-    const current = sectorVotes.get(owner) ?? { adminStations: 0, totalStations: 0 };
+    const current = sectorVotes.get(owner) ?? {
+      defenceStations: 0,
+      adminStations: 0,
+      totalStations: 0,
+    };
     current.totalStations += 1;
-    if (isAdmin) {
-      current.adminStations += 1;
+    current.adminStations += 1;
+    if (isDefence) {
+      current.defenceStations += 1;
     }
     sectorVotes.set(owner, current);
   }
@@ -217,6 +324,9 @@ async function loadGodSectorOwners(
   const owners = new Map<string, string>();
   for (const [sectorId, votes] of votesBySector.entries()) {
     const sorted = Array.from(votes.entries()).sort((a, b) => {
+      if (b[1].defenceStations !== a[1].defenceStations) {
+        return b[1].defenceStations - a[1].defenceStations;
+      }
       if (b[1].adminStations !== a[1].adminStations) {
         return b[1].adminStations - a[1].adminStations;
       }
@@ -622,9 +732,10 @@ export async function indexStaticUniverse(
           if (!isPortal) continue;
 
           const propsEl = findFirstChildByTag(zMacroEl ?? zConn, 'properties');
-          const gateEl = findFirstChildByTag(propsEl, 'gate');
+          const stateEl =
+            findFirstChildByTag(propsEl, 'state') ?? findFirstChildByTag(propsEl, 'gate');
           const initiallyActive = parseBoolAttr(
-            gateEl ?? zMacroEl ?? zConn,
+            stateEl ?? zMacroEl ?? zConn,
             'active',
             true,
           );
@@ -705,8 +816,9 @@ export async function indexStaticUniverse(
       );
       if (sideA && sideB) {
         const propsEl = findFirstChildByTag(macroEl ?? connEl, 'properties');
-        const gateEl = findFirstChildByTag(propsEl, 'gate');
-        const connActive = parseBoolAttr(gateEl ?? macroEl ?? connEl, 'active', true);
+        const stateEl =
+          findFirstChildByTag(propsEl, 'state') ?? findFirstChildByTag(propsEl, 'gate');
+        const connActive = parseBoolAttr(stateEl ?? macroEl ?? connEl, 'active', true);
         const initiallyActive =
           connActive &&
           (sideA.gateMeta?.initiallyActive ?? true) &&
@@ -871,10 +983,21 @@ export async function indexStaticUniverse(
 
   // 7. Map defaults, God owners, and Region resources
   emit('resources', 'Calculando propietarios iniciales, luz solar y materias primas...', 82);
+  const zoneMacroToSectorId = new Map<string, string>();
+  const knownSectorIds = new Set<string>();
+  for (const rawCluster of rawClusters) {
+    for (const rawSector of rawCluster.sectors) {
+      knownSectorIds.add(rawSector.id);
+      for (const zoneMacroId of rawSector.zoneRefs.values()) {
+        zoneMacroToSectorId.set(zoneMacroId, rawSector.id);
+      }
+    }
+  }
+
   const [mapDefaults, godOwners, { catalog: resourceCatalog, warnings: resWarnings }] =
     await Promise.all([
       loadMapDefaults(vfs, localization, warnings),
-      loadGodSectorOwners(vfs, warnings),
+      loadGodSectorOwners(vfs, warnings, zoneMacroToSectorId, knownSectorIds),
       loadX4RegionResources(vfs),
     ]);
   warnings.push(...resWarnings);
@@ -915,7 +1038,11 @@ export async function indexStaticUniverse(
       }
 
       const sunlight = sectorDefault?.sunlight ?? clusterDefault?.sunlight ?? 100;
-      const resources = accumulateSectorResources(rawSector.regionRefs, resourceCatalog);
+      const resources = accumulateSectorResources(
+        rawSector.regionRefs,
+        resourceCatalog,
+        sectorDefault?.resourceAreas ?? [],
+      );
 
       sectors.push({
         id: rawSector.id,

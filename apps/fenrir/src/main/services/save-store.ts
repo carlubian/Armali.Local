@@ -18,6 +18,7 @@ import {
   type SaveSummaryLoadResult,
 } from '../../shared/saves.js';
 import type { FenrirWorkspaceDirs } from './workspace-fs.js';
+import { formatValidationError } from './validation-error.js';
 
 const SAVE_FILE_EXT_RE = /\.xml(\.gz)?$/i;
 
@@ -106,7 +107,11 @@ export async function readSaveIndex(
   } catch (error) {
     return {
       index: empty,
-      validationError: error instanceof Error ? error.message : String(error),
+      validationError: formatValidationError(
+        'saves/index.json',
+        error,
+        'El catálogo se reconstruirá al analizar una partida.',
+      ),
     };
   }
 }
@@ -126,7 +131,11 @@ export async function readSaveSummary(
   } catch (error) {
     return {
       summary: null,
-      validationError: error instanceof Error ? error.message : String(error),
+      validationError: formatValidationError(
+        `saves/${sanitizeSaveKey(saveKey)}.json`,
+        error,
+        'Usa "Reanalizar" o vuelve a analizar la partida para regenerarlo.',
+      ),
     };
   }
 }

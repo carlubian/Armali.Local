@@ -6,6 +6,7 @@ import {
   type StaticUniverseLoadResult,
 } from '../../shared/universe.js';
 import type { FenrirWorkspaceDirs } from './workspace-fs.js';
+import { formatValidationError } from './validation-error.js';
 
 /**
  * Reads and validates `ArmaliWorkspace/fenrir/static-universe.json`.
@@ -25,7 +26,11 @@ export async function readStaticUniverse(
   } catch (error) {
     return {
       universe: null,
-      validationError: error instanceof Error ? error.message : String(error),
+      validationError: formatValidationError(
+        'static-universe.json',
+        error,
+        'Usa "Refrescar datos" en Planear partida para regenerarlo.',
+      ),
     };
   }
 }

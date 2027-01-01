@@ -15,6 +15,7 @@ import {
   type FenrirWorkspaceConfig,
   type FenrirWorkspaceStatus,
 } from '../../shared/config.js';
+import { formatValidationError } from './validation-error.js';
 
 export interface FenrirWorkspaceDirs {
   rootDir: string;
@@ -60,7 +61,11 @@ export async function readFenrirWorkspaceStatus(
     try {
       config = await readYamlFile(dirs.configPath, FenrirWorkspaceConfigSchema);
     } catch (error) {
-      validationError = error instanceof Error ? error.message : String(error);
+      validationError = formatValidationError(
+        'fenrir/config.yaml',
+        error,
+        'Se usarán las preferencias por defecto hasta corregirlo o cambiar una opción del mapa.',
+      );
     }
   }
 

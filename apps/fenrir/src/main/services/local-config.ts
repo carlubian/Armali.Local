@@ -14,6 +14,7 @@ import {
   type X4InstallPathCheck,
   type X4UserDataPathCheck,
 } from '../../shared/config.js';
+import { formatValidationError } from './validation-error.js';
 
 export function getFenrirLocalConfigPath(configDir = getLocalConfigDir()): string {
   return path.join(configDir, FENRIR_LOCAL_CONFIG_FILE);
@@ -81,13 +82,14 @@ export async function readFenrirLocalConfig(configDir = getLocalConfigDir()): Pr
     const parsed = JSON.parse(raw) as unknown;
     const result = FenrirLocalConfigSchema.safeParse(parsed);
     if (!result.success) {
-      const summary = result.error.issues
-        .map((issue) => `${issue.path.join('.') || '<root>'}: ${issue.message}`)
-        .join('; ');
       return {
         config: DEFAULT_FENRIR_LOCAL_CONFIG,
         localConfigPath,
-        validationError: summary,
+        validationError: formatValidationError(
+          FENRIR_LOCAL_CONFIG_FILE,
+          result.error,
+          'Abre "Configurar rutas" y vuelve a guardarlas.',
+        ),
       };
     }
     return {
@@ -99,7 +101,11 @@ export async function readFenrirLocalConfig(configDir = getLocalConfigDir()): Pr
     return {
       config: DEFAULT_FENRIR_LOCAL_CONFIG,
       localConfigPath,
-      validationError: error instanceof Error ? error.message : String(error),
+      validationError: formatValidationError(
+        FENRIR_LOCAL_CONFIG_FILE,
+        error,
+        'Abre "Configurar rutas" y vuelve a guardarlas.',
+      ),
     };
   }
 }

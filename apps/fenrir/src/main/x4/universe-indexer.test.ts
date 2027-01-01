@@ -446,4 +446,202 @@ describe('indexStaticUniverse integration', () => {
       }
     });
   });
+
+  it('supports X4 9.00 resourceareas, god.xml zone locations, gamestart filtering, and <state active="false"/> gates', async () => {
+    await withTempDir(async (root) => {
+      const installDir = path.join(root, 'x4-900');
+
+      await writeCatalog(installDir, '01', {
+        't/0001-l044.xml': `<?xml version="1.0" encoding="utf-8"?>
+<language id="44">
+  <page id="20004">
+    <t id="10011">Grand Exchange I</t>
+    <t id="60011">Black Hole Sun IV</t>
+  </page>
+  <page id="20203">
+    <t id="101">Argon Federation</t>
+    <t id="102">ARG</t>
+    <t id="201">Teladi Company</t>
+    <t id="202">TEL</t>
+  </page>
+</language>`,
+
+        'index/macros.xml': `<?xml version="1.0" encoding="utf-8"?>
+<index>
+  <entry name="xu_ep2_universe_macro" value="maps\\xu_ep2_universe\\galaxy" />
+  <entry name="cluster_01_macro" value="maps\\xu_ep2_universe\\clusters" />
+  <entry name="cluster_06_macro" value="maps\\xu_ep2_universe\\clusters" />
+  <entry name="cluster_01_sector001_macro" value="maps\\xu_ep2_universe\\sectors" />
+  <entry name="cluster_06_sector001_macro" value="maps\\xu_ep2_universe\\sectors" />
+  <entry name="zone001_cluster_01_sector001_macro" value="maps\\xu_ep2_universe\\zones" />
+  <entry name="zone001_cluster_06_sector001_macro" value="maps\\xu_ep2_universe\\zones" />
+</index>`,
+
+        'libraries/colors.xml': `<?xml version="1.0" encoding="utf-8"?>
+<colors>
+  <color id="argon_blue" r="30" g="144" b="255" a="255" />
+  <color id="teladi_yellow" r="245" g="200" b="50" a="255" />
+</colors>`,
+
+        'libraries/factions.xml': `<?xml version="1.0" encoding="utf-8"?>
+<factions>
+  <faction id="argon" name="{20203,101}" shortname="{20203,102}"><color ref="argon_blue" /></faction>
+  <faction id="teladi" name="{20203,201}" shortname="{20203,202}"><color ref="teladi_yellow" /></faction>
+</factions>`,
+
+        'maps/xu_ep2_universe/galaxy.xml': `<?xml version="1.0" encoding="utf-8"?>
+<macros>
+  <macro name="xu_ep2_universe_macro" class="galaxy">
+    <connections>
+      <connection name="Cluster_01_connection" ref="clusters">
+        <offset><position x="0" y="0" z="0" /></offset>
+        <macro ref="cluster_01_macro" connection="galaxy" />
+      </connection>
+      <connection name="Cluster_06_connection" ref="clusters">
+        <offset><position x="15000000" y="0" z="0" /></offset>
+        <macro ref="cluster_06_macro" connection="galaxy" />
+      </connection>
+      <connection name="Gate_01_06" ref="destination" path="../Cluster_01_connection/Cluster_01_Sector001_connection/Zone001_C01_conn/conn_gate_inactive">
+        <macro path="../Cluster_06_connection/Cluster_06_Sector001_connection/Zone001_C06_conn/conn_gate_active" connection="destination" />
+      </connection>
+    </connections>
+  </macro>
+</macros>`,
+
+        'maps/xu_ep2_universe/clusters.xml': `<?xml version="1.0" encoding="utf-8"?>
+<macros>
+  <macro name="cluster_01_macro" class="cluster">
+    <connections>
+      <connection name="Cluster_01_Sector001_connection" ref="sectors">
+        <offset><position x="0" y="0" z="0" /></offset>
+        <macro ref="cluster_01_sector001_macro" connection="cluster" />
+      </connection>
+    </connections>
+  </macro>
+  <macro name="cluster_06_macro" class="cluster">
+    <connections>
+      <connection name="Cluster_06_Sector001_connection" ref="sectors">
+        <offset><position x="0" y="0" z="0" /></offset>
+        <macro ref="cluster_06_sector001_macro" connection="cluster" />
+      </connection>
+    </connections>
+  </macro>
+</macros>`,
+
+        'maps/xu_ep2_universe/sectors.xml': `<?xml version="1.0" encoding="utf-8"?>
+<macros>
+  <macro name="cluster_01_sector001_macro" class="sector">
+    <connections>
+      <connection name="Zone001_C01_conn" ref="zones">
+        <macro ref="zone001_cluster_01_sector001_macro" connection="sector" />
+      </connection>
+    </connections>
+  </macro>
+  <macro name="cluster_06_sector001_macro" class="sector">
+    <connections>
+      <connection name="Zone001_C06_conn" ref="zones">
+        <macro ref="zone001_cluster_06_sector001_macro" connection="sector" />
+      </connection>
+    </connections>
+  </macro>
+</macros>`,
+
+        'maps/xu_ep2_universe/zones.xml': `<?xml version="1.0" encoding="utf-8"?>
+<macros>
+  <macro name="zone001_cluster_01_sector001_macro" class="zone">
+    <connections>
+      <connection name="conn_gate_inactive" ref="gates">
+        <macro ref="props_gates_anc_gate_anim_macro" connection="space">
+          <properties>
+            <state active="false" />
+          </properties>
+        </macro>
+      </connection>
+    </connections>
+  </macro>
+  <macro name="zone001_cluster_06_sector001_macro" class="zone">
+    <connections>
+      <connection name="conn_gate_active" ref="gates">
+        <macro ref="props_gates_anc_gate_anim_macro" connection="space" />
+      </connection>
+    </connections>
+  </macro>
+</macros>`,
+
+        'libraries/mapdefaults.xml': `<?xml version="1.0" encoding="utf-8"?>
+<defaults>
+  <dataset macro="Cluster_01_Sector001_macro">
+    <properties>
+      <identification name="{20004,10011}" />
+      <resourceareas>
+        <resourcearea amount="3" ref="sphere_large_hydrogen_high_slow" />
+        <resourcearea amount="2" ref="sphere_small_ore_low_fast" />
+      </resourceareas>
+      <area sunlight="1.23" />
+    </properties>
+  </dataset>
+  <dataset macro="Cluster_06_Sector001_macro">
+    <properties>
+      <identification name="{20004,60011}" />
+      <area sunlight="1.16" />
+    </properties>
+  </dataset>
+</defaults>`,
+
+        'libraries/regionyields.xml': `<?xml version="1.0" encoding="utf-8"?>
+<regionyields>
+  <yields>
+    <yield id="low">
+      <ware id="ore" yield="250000" />
+    </yield>
+    <yield id="high">
+      <ware id="hydrogen" yield="5000000" />
+    </yield>
+  </yields>
+</regionyields>`,
+
+        'libraries/god.xml': `<?xml version="1.0" encoding="utf-8"?>
+<god>
+  <stations>
+    <station id="x4ep1_gamestart_scientist_hq" owner="player" type="headquarters">
+      <quotas><quota galaxy="1" zone="1" gamestart="x4ep1_gamestart_scientist" /></quotas>
+      <location class="sector" macro="cluster_01_sector001_macro" />
+    </station>
+    <station id="tel_defence_cluster_01_sector001" owner="teladi" type="factory">
+      <quotas><quota galaxy="1" zone="1" /></quotas>
+      <location class="zone" macro="zone001_cluster_01_sector001_macro" />
+      <station><select faction="teladi" tags="[defence]" /></station>
+    </station>
+    <station id="arg_defence_cluster_06_sector001" owner="argon" type="factory">
+      <quotas><quota galaxy="1" zone="1" /></quotas>
+      <location class="zone" macro="zone001_cluster_06_sector001_macro" />
+      <station><select faction="argon" tags="[defence]" /></station>
+    </station>
+  </stations>
+</god>`,
+      });
+
+      const vfs = await createX4VirtualFileSystem({ x4InstallPath: installDir });
+      try {
+        const universe = await indexStaticUniverse(vfs);
+        StaticUniverseSchema.parse(universe);
+
+        const ge1 = universe.sectors.find((s) => s.id === 'cluster_01_sector001_macro');
+        assert.ok(ge1);
+        assert.equal(ge1.ownerFactionId, 'teladi');
+        assert.equal(ge1.ownerSource, 'god');
+        assert.equal(ge1.resources.hydrogen, 15_000_000);
+        assert.equal(ge1.resources.ore, 500_000);
+
+        const bhs = universe.sectors.find((s) => s.id === 'cluster_06_sector001_macro');
+        assert.ok(bhs);
+        assert.equal(bhs.ownerFactionId, 'argon');
+
+        assert.equal(universe.connections.length, 1);
+        assert.equal(universe.connections[0]?.initiallyActive, false);
+      } finally {
+        await vfs.close();
+      }
+    });
+  });
 });
